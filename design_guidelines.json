@@ -1,0 +1,142 @@
+{
+  "project_name": "SNM3DPRINTING",
+  "app_type": "e-commerce",
+  "design_concept": "Futuristic Minimalist Precision - Industrial Cybernetic Studio meets High-End Scandinavian Monolith",
+  "emotional_tone": "Precise, avant-garde, ultra-clean, tactile, and engineered. Blends mechanical additive manufacturing aesthetics (subtle grid layers, micro-filaments, anodized sheen) with crisp gallery minimalism.",
+  "theme_strategy": {
+    "default_mode": "dark",
+    "mode_toggle_supported": true,
+    "dark_background": "#090A0F",
+    "dark_surface": "#11141E",
+    "dark_surface_elevated": "#181D2B",
+    "light_background": "#F6F7FB",
+    "light_surface": "#FFFFFF",
+    "light_surface_elevated": "#EDEFF5",
+    "aesthetic_rule": "Futuristic dark mode as hero anchor with rich void black/navy undertones (#090A0F) paired with electric hyper-cyan, radioactive chartreuse, and iridescent magenta accents. Never flat gray."
+  },
+  "typography": {
+    "font_pairings": {
+      "heading_font": "Space Grotesk, Syne, Outfit, sans-serif",
+      "subheading_font": "Cabinet Grotesk, Plus Jakarta Sans, sans-serif",
+      "body_font": "IBM Plex Sans, Inter, sans-serif",
+      "monospace_accents": "JetBrains Mono, Fira Code, monospace"
+    },
+    "scale_rules": {
+      "hero_h1": "text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight uppercase",
+      "section_h2": "text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight",
+      "subsection_h3": "text-xl sm:text-2xl font-semibold tracking-normal",
+      "card_title_h4": "text-lg sm:text-xl font-medium",
+      "body_text": "text-base text-muted-foreground leading-relaxed",
+      "eyebrow_badge": "text-xs font-mono font-semibold uppercase tracking-[0.2em] px-2.5 py-1 rounded-full border"
+    },
+    "hierarchy_rules": "Strict rule: Never exceed text-6xl for hero headings. Subtitles must stay within 2 Tailwind steps (e.g. text-xl with text-6xl hero). Always use tight tracking on large display headings."
+  },
+  "color_palette": {
+    "archetype": "ARCHETYPE 7: ELECTRIC & NEON with ARCHETYPE 4 SWISS DISCIPLINE",
+    "tokens": {
+      "void_black": "#07080C",
+      "stealth_card": "#10131B",
+      "card_border": "rgba(255, 255, 255, 0.08)",
+      "card_border_hover": "rgba(0, 240, 255, 0.4)",
+      "cyan_electric": "#00F0FF",
+      "cyber_violet": "#8A2BE2",
+      "laser_amber": "#FFB800",
+      "neon_lime": "#10B981",
+      "hot_coral": "#FF3366",
+      "metallic_silver": "#E2E8F0",
+      "filament_swatches": [
+        { "name": "Hyper Cyan", "hex": "#00F0FF", "finish": "Matte PLA" },
+        { "name": "Stealth Obsidian", "hex": "#12141A", "finish": "Carbon Fiber PETG" },
+        { "name": "Cosmic Violet", "hex": "#7928CA", "finish": "Silk Dual-Color" },
+        { "name": "Lunar White", "hex": "#F1F5F9", "finish": "Ceramic Resin" },
+        { "name": "Atomic Amber", "hex": "#FF9900", "finish": "Translucent PETG" },
+        { "name": "Prismatic Sage", "hex": "#10B981", "finish": "Eco Bio-Composite" }
+      ]
+    },
+    "contrast_policy": "WCAG AA compliant. All interactive buttons feature high-contrast text states (e.g., bg-cyan-400 text-black font-bold hover:bg-cyan-300). No low contrast text on tinted badges."
+  },
+  "layout_and_grids": {
+    "header": {
+      "style": "Sticky top-0 z-50 backdrop-blur-xl bg-background/85 border-b border-border/40",
+      "desktop_navigation": "Visible desktop links (Shop, Categories, Custom Print, Story, Admin, Account) + search quick trigger + Cart Drawer icon badge + Auth quick trigger",
+      "mobile_navigation": "Responsive sheet/drawer navigation with accessible toggle button"
+    },
+    "hero_section": {
+      "mode": "MODE A: TETRIS ASYMMETRIC GRID",
+      "structure": "12-column bento: 8-col immersive primary visual featuring 3D printed sculpted showcase with interactive 3D rotation hint, filament layer animation, 4-col high-density stats (0.12mm layer precision, 48h dispatch, aerospace-grade resins, 5000+ happy collectors)",
+      "hero_overlay": "Gradient overlay bg-gradient-to-tr from-background/90 via-background/40 to-transparent for crystal clarity without obscuring product photos"
+    },
+    "shop_catalog_grid": {
+      "mode": "MODE B: Responsive faceted product grid (grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6)",
+      "filter_bar": "Category pills (All, Home Décor, Desk Accessories, Gadgets, Collectibles & Toys, Phone Accessories, Custom 3D-Printed), Price range slider, In-stock toggle, Sort dropdown (Popularity, Price Low-High, Price High-Low, Newest)"
+    },
+    "product_detail_layout": {
+      "structure": "Split showcase: Left side interactive multi-angle gallery with color swatch dynamic preview; Right side sticky product metadata, live filament swatch selector, custom engraving/scale notes input, add to cart with quantity stepper, instant Stripe checkout CTA, technical layer resolution breakdown, and customer review stars"
+    },
+    "cart_drawer": {
+      "structure": "Slide-over drawer (Radix Sheet/Dialog) with line items, chosen color swatch badge, quantity toggles, free shipping progress bar, promo code input, subtotal, and checkout trigger."
+    },
+    "admin_dashboard": {
+      "structure": "Dense high-utility dashboard: metric cards (Revenue, Orders, In-production queue, Active products), Product CRUD modal (with name, price, category, stock, description, color tag adder, image URL or file upload preview), and live Orders Management table with status filter (Paid, Printing, Packaged, Shipped)."
+    }
+  },
+  "visual_enhancers": {
+    "surface_styles": "Technical 1px border lines, subtle glassmorphic backdrop filters (16px), subtle radial gradient spotlight on hero card hover",
+    "textures": "Fine mechanical dot grid overlay background and subtle scanline accents on badges",
+    "forbidden_patterns": [
+      "No generic purple gradient background blobs",
+      "No default centered plain bootstrap layouts",
+      "No unstyled HTML select elements or basic datepickers",
+      "No transparent dropdown/popover backgrounds",
+      "No emojis for status icons (use Lucide SVG icons)"
+    ]
+  },
+  "curated_image_assets": {
+    "hero_feature": "https://images.unsplash.com/photo-1761646238431-dd22150544e8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAxODF8MHwxfHNlYXJjaHwzfHwzZCUyMHByaW50ZWQlMjBtb2Rlcm4lMjBkZXNpZ258ZW58MHx8fHwxNzk2MDQ2ODk5fDA&ixlib=rb-4.1.0&q=85",
+    "home_decor": "https://images.unsplash.com/photo-1761646238211-f886612a21d6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAxODF8MHwxfHNlYXJjaHw0fHwzZCUyMHByaW50ZWQlMjBtb2Rlcm4lMjBkZXNpZ258ZW58MHx8fHwxNzk2MDQ2ODk5fDA&ixlib=rb-4.1.0&q=85",
+    "collectibles": "https://images.unsplash.com/photo-1518732714860-b62714ce0c59?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAxODF8MHwxfHNlYXJjaHwxfHwzZCUyMHByaW50ZWQlMjBtb2Rlcm4lMjBkZXNpZ258ZW58MHx8fHwxNzk2MDQ2ODk5fDA&ixlib=rb-4.1.0&q=85",
+    "desk_accessories": "https://images.unsplash.com/photo-1604782206219-3b9576575203?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzB8MHwxfHNlYXJjaHwxfHxnZW9tZXRyaWMlMjBkZXNrJTIwYWNjZXNzb3J5JTIwc2N1bHB0dXJlfGVufDB8fHx8MTc5NjA0Njg5OXww&ixlib=rb-4.1.0&q=85",
+    "gadgets": "https://images.unsplash.com/photo-1781971579994-b111ec3bbb57?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzB8MHwxfHNlYXJjaHwyfHxnZW9tZXRyaWMlMjBkZXNrJTIwYWNjZXNzb3J5JTIwc2N1bHB0dXJlfGVufDB8fHx8MTc5NjA0Njg5OXww&ixlib=rb-4.1.0&q=85",
+    "geometric_decor": "https://images.unsplash.com/photo-1579002818489-844b3c552807?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzB8MHwxfHNlYXJjaHwzfHxnZW9tZXRyaWMlMjBkZXNrJTIwYWNjZXNzb3J5JTIwc2N1bHB0dXJlfGVufDB8fHx8MTc5NjA0Njg5OXww&ixlib=rb-4.1.0&q=85",
+    "planters": "https://images.unsplash.com/photo-1656485148751-af16401024cc?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2OTF8MHwxfHNlYXJjaHwxfHxtaW5pbWFsaXN0JTIwbW9kZXJuJTIwZ2FkZ2V0JTIwcGxhbnRlcnxlbnwwfHx8fDE3OTYwNDY4OTl8MA&ixlib=rb-4.1.0&q=85",
+    "custom_print": "https://images.unsplash.com/photo-1786396965261-14318602228d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAxODF8MHwxfHNlYXJjaHwyfHwzZCUyMHByaW50ZWQlMjBtb2Rlcm4lMjBkZXNpZ258ZW58MHx8fHwxNzk2MDQ2ODk5fDA&ixlib=rb-4.1.0&q=85"
+  },
+  "interactive_components": {
+    "color_swatch_selector": {
+      "behavior": "Clicking a swatch immediately updates the selected color badge, previews the color hex on the product preview bounding border and tag, and adjusts product image tint indicator.",
+      "testid": "color-swatch-{colorName}"
+    },
+    "custom_file_and_order_flow": {
+      "custom_quote_builder": "Allows file dropzone (STL/OBJ/STEP mockup) + scale selector + layer infill choice + instant quote calculator for custom 3D printed items."
+    },
+    "stripe_checkout_integration": {
+      "modal_or_drawer": "Comprehensive simulated and backend-ready Stripe payment modal with test card helper, address input, order summary, and real-time processing indicator."
+    },
+    "auth_system": {
+      "dialog_tabs": "Email/password Sign in, Register, and one-click Google Login mock simulator with persistent session storage."
+    },
+    "admin_suite": {
+      "tabs": ["Products Catalog (Add/Edit/Delete)", "Orders Pipeline", "Live Analytics"],
+      "upload_feature": "Image file drag-and-drop or direct Unsplash/CDN URL input with instant visual preview."
+    }
+  },
+  "data_testid_convention": {
+    "header_nav_link": "nav-link-{name}",
+    "search_input": "product-search-input",
+    "category_filter": "filter-category-{name}",
+    "product_card": "product-card-{id}",
+    "add_to_cart_btn": "add-to-cart-button-{id}",
+    "cart_drawer_trigger": "cart-trigger-button",
+    "checkout_button": "stripe-checkout-button",
+    "auth_modal_trigger": "auth-modal-trigger",
+    "admin_dashboard_link": "admin-nav-link",
+    "admin_add_product_btn": "admin-add-product-btn",
+    "color_choice_btn": "color-swatch-item-{color}"
+  },
+  "UNIVERSAL GUIDELINES FOR MAIN AGENT": {
+    "code_rules": "All files must be clean .js or .jsx React components. Do not use TypeScript .tsx files as project is configured for React JavaScript.",
+    "state_management": "Use cohesive React Context or store for Cart, Auth, Products (with LocalStorage fallback seeds so the user can immediately add/edit products, place test orders, and see them updated live).",
+    "toast_notifications": "Use 'sonner' for crisp, tactile toasts when adding items to cart, updating filament colors, completing checkout, or saving admin inventory.",
+    "accessibility_and_contrast": "Ensure header is never transparent over hero content (use backdrop-blur-xl bg-background/90). Ensure buttons have explicit hover colors. Add data-testid to every clickable action."
+  }
+}

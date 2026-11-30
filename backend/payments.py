@@ -1,0 +1,172 @@
+import os
+import uuid
+import logging
+from datetime import datetime, timezone
+from typing import List, Optional
+
+import stripe
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from auth import get_current_user
+from db import db
+
+stripe.api_key = os.environ.get("STRIPE_SECRET_KEY") or "sk_test_emergent"
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+CURRENCY = "aud"
+FREE_SHIPPING_OVER = 80.0
+SHIPPING_FEE = 9.95
+TAX_MODE = "calc_only"
+logger = logging.getLogger(__name__)
+
+payments_router = APIRouter()
+
+
+class CartItemIn(BaseModel):
+    product_id: str
+    color: Optional[str] = None
+    quantity: int = Field(1, ge=1, le=50)
+    note: Optional[str] = Field(None, max_length=200)
+
+
+class CheckoutIn(BaseModel):
+    items: List[CartItemIn] = Field(min_length=1)
+    origin_url: str
+
+
+async def _build_items(items: List[CartItemIn]):
+    lines = []
+    for it in items:
+        p = await db.products.find_one({"id": it.product_id}, {"_id": 0})
+        if not p:
+            raise HTTPException(400, "A product in your cart is no longer available")
+        if it.quantity > p.get("stock", 0):
+            raise HTTPException(400, f"Only {max(p.get('stock', 0), 0)} of {p['name']} left in stock")
+        color_names = [c["name"] for c in p.get("colors", [])]
+        color = it.color if it.color in color_names else (color_names[0] if color_names else None)
+        lines.append({
+            "product_id": p["id"], "name": p["name"], "price": float(p["price"]), "quantity": it.quantity,
+            "color": color, "note": it.note if p.get("allow_custom_note") else None,
+            "image": (p.get("images") or [None])[0],
+        })
+    return lines
+
+
+def _create_session(kwargs):
+    if TAX_MODE == "calc_only":
+        try:
+            return stripe.checkout.Session.create(**kwargs, automatic_tax={"enabled": True})
+        except stripe.error.InvalidRequestError as e:
+            logger.warning("Automatic tax unavailable, continuing without: %s", e.user_message)
+    return stripe.checkout.Session.create(**kwargs)
+
+
+@payments_router.post("/api/checkout")
+async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user)):
+    lines = await _build_items(body.items)
+    subtotal = round(sum(line["price"] * line["quantity"] for line in lines), 2)
+    shipping = 0.0 if subtotal >= FREE_SHIPPING_OVER else SHIPPING_FEE
+    order_id = str(uuid.uuid4())
+    line_items = [{
+        "quantity": line["quantity"],
+        "price_data": {
+            "currency": CURRENCY, "unit_amount": int(round(line["price"] * 100)), "tax_behavior": "exclusive",
+            "product_data": {
+                "name": line["name"], "tax_code": "txcd_99999999",
+                "description": " / ".join(filter(None, [line["color"] and f"Colour: {line['color']}", line["note"] and f"Note: {line['note']}"])) or None,
+            },
+        },
+    } for line in lines]
+    for li in line_items:
+        if li["price_data"]["product_data"]["description"] is None:
+            li["price_data"]["product_data"].pop("description")
+    kwargs = dict(
+        mode="payment", line_items=line_items, customer_email=user["email"],
+        success_url=f"{body.origin_url}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
+        cancel_url=f"{body.origin_url}/payment/cancel",
+        billing_address_collection="required",
+        shipping_address_collection={"allowed_countries": ["AU", "NZ", "US", "GB", "CA"]},
+        shipping_options=[{"shipping_rate_data": {
+            "type": "fixed_amount", "display_name": "Free shipping" if shipping == 0 else "Standard shipping",
+            "fixed_amount": {"amount": int(round(shipping * 100)), "currency": CURRENCY}, "tax_behavior": "exclusive",
+        }}],
+        metadata={"user_id": user["user_id"], "order_id": order_id},
+    )
+    session = _create_session(kwargs)
+    now = datetime.now(timezone.utc).isoformat()
+    await db.orders.insert_one({
+        "id": order_id, "user_id": user["user_id"], "email": user["email"], "name": user.get("name"),
+        "items": lines, "subtotal": subtotal, "shipping": shipping, "total": round(subtotal + shipping, 2),
+        "currency": CURRENCY, "status": "pending_payment", "payment_status": "pending",
+        "session_id": session.id, "created_at": now, "updated_at": now,
+    })
+    await db.payment_transactions.insert_one({
+        "session_id": session.id, "user_id": user["user_id"], "order_id": order_id,
+        "amount": round(subtotal + shipping, 2), "currency": CURRENCY, "status": "initiated",
+        "payment_status": "pending", "created_at": now, "updated_at": now,
+    })
+    return {"checkout_url": session.url, "session_id": session.id, "order_id": order_id}
+
+
+async def _mark_paid(session_id: str, s: dict):
+    now = datetime.now(timezone.utc).isoformat()
+    res = await db.payment_transactions.update_one(
+        {"session_id": session_id, "payment_status": {"$ne": "paid"}},
+        {"$set": {"status": "completed", "payment_status": "paid",
+                  "stripe_payment_intent_id": s.get("payment_intent"), "updated_at": now}},
+    )
+    if res.modified_count:
+        details = s.get("customer_details") or {}
+        shipping = (s.get("collected_information") or {}).get("shipping_details") or s.get("shipping_details") or {}
+        address = shipping.get("address") or details.get("address")
+        await db.orders.update_one({"session_id": session_id}, {"$set": {
+            "status": "paid", "payment_status": "paid", "amount_paid": (s.get("amount_total") or 0) / 100,
+            "shipping_address": dict(address) if address else None, "updated_at": now,
+        }})
+        order = await db.orders.find_one({"session_id": session_id}, {"_id": 0, "items": 1})
+        for line in (order or {}).get("items", []):
+            await db.products.update_one({"id": line["product_id"]}, [{"$set": {"stock": {"$max": [0, {"$subtract": ["$stock", line["quantity"]]}]}}}])
+
+
+@payments_router.get("/api/payments/status/{session_id}")
+async def payment_status(session_id: str):
+    record = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+    if not record:
+        raise HTTPException(404, "Transaction not found")
+    if record.get("payment_status") != "paid":
+        try:
+            s = stripe.checkout.Session.retrieve(session_id)
+            if s.payment_status == "paid" or s.status == "complete":
+                await _mark_paid(session_id, s.to_dict())
+                record = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+            elif s.status == "expired":
+                await db.payment_transactions.update_one({"session_id": session_id}, {"$set": {"status": "expired", "payment_status": "expired"}})
+                record["status"], record["payment_status"] = "expired", "expired"
+        except stripe.error.StripeError:
+            pass
+    return {"session_id": record["session_id"], "status": record["status"], "payment_status": record["payment_status"]}
+
+
+@payments_router.post("/api/stripe/webhook")
+async def stripe_webhook(request: Request):
+    payload = await request.body()
+    sig = request.headers.get("stripe-signature", "")
+    try:
+        event = stripe.Webhook.construct_event(payload, sig, STRIPE_WEBHOOK_SECRET)
+    except (stripe.error.SignatureVerificationError, ValueError):
+        raise HTTPException(400, "Invalid signature")
+    obj, t = event["data"]["object"], event["type"]
+    if t in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
+        if t != "checkout.session.completed" or obj.get("payment_status") == "paid":
+            await _mark_paid(obj["id"], obj.to_dict() if hasattr(obj, "to_dict") else dict(obj))
+    elif t in ("checkout.session.async_payment_failed", "checkout.session.expired"):
+        state = "failed" if t.endswith("failed") else "expired"
+        await db.payment_transactions.update_one({"session_id": obj["id"]}, {"$set": {"status": state, "payment_status": state}})
+        await db.orders.update_one({"session_id": obj["id"], "payment_status": {"$ne": "paid"}}, {"$set": {"status": state, "payment_status": state}})
+    elif t == "charge.refunded":
+        pi = obj.get("payment_intent")
+        await db.payment_transactions.update_one({"stripe_payment_intent_id": pi}, {"$set": {"status": "refunded", "payment_status": "refunded"}})
+        tx = await db.payment_transactions.find_one({"stripe_payment_intent_id": pi}, {"_id": 0, "session_id": 1})
+        if tx:
+            await db.orders.update_one({"session_id": tx["session_id"]}, {"$set": {"status": "refunded", "payment_status": "refunded"}})
+    return {"status": "ok"}

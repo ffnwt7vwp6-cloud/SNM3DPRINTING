@@ -1,0 +1,50 @@
+{
+  "summary": "First full E2E run of SNM3DPRINTING. Backend pytest: 18/20 pass (20 tests in /app/backend/tests/test_snm3d_api.py). Frontend Playwright: home (hero, 7 categories with counts, 6 featured), shop (category pills, q search, header search, URL params ?category=custom&q=, 2-thumb price slider, sort select), product page (swatches update selected-color-name + badge, custom note only on custom category, qty stepper, add to cart opens drawer), cart drawer (+/-, remove, subtotal, free shipping over A$80 else 9.95, survives reload via localStorage), register/login/logout, auth-error on wrong password, /account order history, non-admin /admin redirect to /, logged-out checkout goes to /login?next=checkout. Full Stripe sandbox payment with 4242 card completed: /payment/success showed payment-success, cart cleared, order PAID in account and admin with shipping address, stock went down by 1. Admin: stats, add product with image upload (served from /api/files and renders) + colour picker/name, edit, delete with cancel/confirm dialog, orders filter + status change. Google: button redirects to Emergent/Google auth; a seeded session_token works as Bearer and as cookie; customer gets 403 on admin. Failures: brute-force lockout does not work behind the ingress, and a 500 on regex special characters in search. Main UX bugs: mobile header overflow, and login with next=checkout lands on /account.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/auth/login", "issue": "Brute-force lockout never triggers in this deployment. The identifier is f'{request.client.host}:{email}', but request.client.host is the ingress pod IP, and that changes between requests (seen as 10.64.128.6 and 10.64.128.75 in the logs). Failed attempts are split across identifiers (after 5 bad tries the DB showed count=4), and the 6th try with the right password returned 200 instead of 429. A successful login from one pod IP also clears only that pod's counter. Fix: use the first IP in X-Forwarded-For (fall back to client.host), or lock by email only.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/products?q=(", "issue": "Returns 500 with pymongo OperationFailure 'Regular expression is invalid' because q is passed to $regex without escaping. Fix: re.escape(q)."},
+      {"endpoint": "GET /api/payments/status/{session_id}", "issue": "Needs no login, so anyone with a session_id can read the payment status. Low risk, but consider requiring the owner."},
+      {"endpoint": "POST /api/checkout", "issue": "Quantity is not checked against stock, so stock can go negative after payment. The product page qty stepper also has no max."},
+      {"endpoint": "CORS", "issue": "allow_origin_regex='.*' together with allow_credentials=True sends back any origin with credentials. Use an explicit list of origins."},
+      {"endpoint": "storage._request", "issue": "kwargs.pop('headers') runs on the first attempt, so the retry after a 404 sends PUT without Content-Type."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Header (mobile 390px)", "issue": "The page is wider than the screen (scrollWidth 475 at a 390 viewport). The right icon group (div.ml-auto) is pushed off-screen, so the cart button (right edge at 427px) and mobile menu button (475px) cannot be seen or reached on phones. The logo text is too wide. Shrink or truncate the logo on small screens, or hide the account icon. The footer brand text (md:col-span-2, right edge 448px) and the hero stat '0.12mm' card text also overflow on mobile.", "selector": "[data-testid=cart-trigger-button], [data-testid=mobile-menu-button]", "priority": "HIGH"},
+      {"component": "ProductPage colour state", "issue": "The product fetch has no stale-response guard. In dev the StrictMode double effect makes a second response reset the colour to colors[0] if the user clicks a swatch quickly, and the wrong colour then goes into the cart (reproduced once). Add an ignore flag or AbortController to the useEffect.", "selector": "[data-testid^=color-swatch-]", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Login with ?next=checkout", "issue": "After signing in from /login?next=checkout, the user ends up on /account, not /shop. The cart drawer does open, so checkout still works. Cause: setUser(data) re-renders Login, and the `if (user) return <Navigate to='/account'>` guard beats navigate('/shop'). Respect toCheckout in that guard, or navigate before setUser.", "affected_selectors": ["[data-testid=auth-submit-button]"]}
+    ],
+    "design_issues": [
+      {"screen": "Cart drawer", "issues": ["The sonner toast at bottom-right covers the 'Secure checkout' button in the open drawer."]},
+      {"screen": "Admin Orders", "issues": ["When a status filter returns nothing, the text reads 'No orders yet.', which is misleading. The STATUSES list leaves out 'failed', so a failed order shows a blank status select."]},
+      {"screen": "Admin dashboard", "issues": ["The backend returns a customers count that the stat cards never show."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_snm3d_api.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Fix login lockout identifier to use X-Forwarded-For (or email-only) so 5 failures -> 429 works behind ingress",
+    "Escape the search regex (re.escape) in /api/products",
+    "Fix the mobile header overflow so the cart and menu buttons are visible at 390px (also footer logo and hero stat card)",
+    "Fix Login next=checkout redirect landing on /account",
+    "Optional: stock validation at checkout, stale-fetch guard on ProductPage, explicit CORS origins, toast position vs drawer"
+  ],
+  "critical_code_review_comments": [
+    "auth.py login: lockout keyed on proxy IP (see backend critical)",
+    "server.py list_products: unescaped user regex leads to 500 and possible ReDoS",
+    "payments.py: amount_paid comes from the Stripe amount_total (AUD minor units), which is fine. Stock is decremented without a floor or validation.",
+    "seed_admin is correctly idempotent and never overwrites the password. The admin hash starts with $2b$. Cookies are httpOnly, secure, samesite=none."
+  ],
+  "updated_files": ["/app/backend/tests/test_snm3d_api.py"],
+  "success_rate": {"backend": "90% (18/20)", "frontend": "~90% (all core flows pass; mobile header overflow + next=checkout redirect bugs)"},
+  "test_credentials": "Admin from /app/memory/test_credentials.md worked. Admin was never used for lockout tests.",
+  "seed_data_creation": "Created TEST customers (test_cust_*, test_ui_*), their orders and transactions, a TEST_UI Gizmo product, and 2 uploaded PNG files. Everything is deleted except the 2 db.files records, which are harmless. A paid test order took 1 from the seeded 'Custom Name Sign' stock (25 -> 24). I put it back to 25 and deleted the test order.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with '-n 0' (pytest.ini adds xdist args). On Stripe hosted checkout the fields are inside the js.stripe.com 'elements-inner-habanero' iframe, with ids shippingAddress-nameInput/countryInput/addressLine1Input/localityInput/administrativeAreaInput/postalCodeInput and payment-numberInput/expiryInput/cvcInput; the Pay button is button[type=submit] in that iframe. Recheck lockout (test_wrong_password_and_lockout) and regex search after fixes, plus mobile header at 390px."
+}
