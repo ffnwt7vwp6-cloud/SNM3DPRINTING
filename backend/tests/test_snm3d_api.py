@@ -27,7 +27,15 @@ def customer():
     r = s.post(f"{API}/auth/register", json={"name": "TEST_Customer", "email": email, "password": "secret123"})
     assert r.status_code == 200, r.text
     s.email = email
-    return s
+    uid = s.get(f"{API}/auth/me").json()["user_id"]
+    yield s
+    # teardown: remove only this run's customer and its orders/transactions
+    from pymongo import MongoClient
+    env = dict(l.strip().split("=", 1) for l in open("/app/backend/.env") if "=" in l)
+    mdb = MongoClient(env["MONGO_URL"].strip('"'))[env["DB_NAME"].strip('"')]
+    for coll in ("orders", "payment_transactions", "user_sessions"):
+        mdb[coll].delete_many({"user_id": uid})
+    mdb.users.delete_one({"user_id": uid})
 
 
 @pytest.fixture(scope="module")

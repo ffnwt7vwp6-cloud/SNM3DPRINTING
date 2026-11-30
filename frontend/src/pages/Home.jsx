@@ -7,7 +7,7 @@ import { ProductCard } from "../components/ProductCard";
 const HERO = "https://static.prod-images.emergentagent.com/jobs/b223f6d0-8aba-4302-990e-d5d9c5cf593c/images/6eed4e34aec871f959dd405dae2fe3e8529b5e8d5f3950e2d71968401acf0aa7.jpeg";
 
 const stats = [
-  { icon: Layers, k: "0.12mm", v: "Layer precision" },
+  { icon: Layers, k: "0.2mm", v: "Layer precision" },
   { icon: Palette, k: "8+", v: "Filament colours" },
   { icon: Truck, k: "48h", v: "Print & dispatch" },
   { icon: ShieldCheck, k: "Stripe", v: "Secure checkout" },
@@ -91,8 +91,11 @@ export default function Home() {
           <div className="relative max-w-xl">
             <p className="eyebrow text-[#00F0FF]">Made for you</p>
             <h2 className="mt-3 font-display text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl">Want something one-of-a-kind?</h2>
-            <p className="mt-4 text-white/60">Pick a custom print, choose your colour and leave a note with your name, text or idea. We print it just for you.</p>
-            <Link to="/shop?category=custom" className="btn-primary mt-8" data-testid="custom-cta-button">Start a custom print <ArrowUpRight className="h-4 w-4" /></Link>
+            <p className="mt-4 text-white/60">Upload your own design file and we'll send you a price - or pick a custom print, choose your colour and leave a note with your name or text.</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link to="/quote" className="btn-primary" data-testid="custom-cta-button">Upload your design <ArrowUpRight className="h-4 w-4" /></Link>
+              <Link to="/shop?category=custom" className="btn-ghost" data-testid="custom-shop-button">Browse custom prints</Link>
+            </div>
           </div>
         </div>
       </section>

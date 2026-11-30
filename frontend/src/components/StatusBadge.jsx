@@ -1,6 +1,6 @@
 const COLORS = {
   paid: "#00F0FF", printing: "#FFB800", shipped: "#B44CFF", delivered: "#10B981",
-  pending_payment: "#94A3B8", cancelled: "#FF3366", refunded: "#FF3366", expired: "#64748B", failed: "#FF3366",
+  pending_payment: "#94A3B8", pending: "#FFB800", quoted: "#00F0FF", declined: "#64748B", cancelled: "#FF3366", refunded: "#FF3366", expired: "#64748B", failed: "#FF3366",
 };
 
 export const StatusBadge = ({ status }) => (

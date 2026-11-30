@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Plus } from "lucide-react";
+import { Plus, Star } from "lucide-react";
 import { imgUrl, money } from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { toast } from "sonner";
@@ -26,10 +26,15 @@ export const ProductCard = ({ product, index = 0 }) => {
       <div className="mt-4 flex items-start justify-between gap-3">
         <div>
           <h3 className="font-display text-base font-bold leading-tight">{product.name}</h3>
-          <div className="mt-2 flex gap-1.5">
+          <div className="mt-2 flex items-center gap-1.5">
             {product.colors?.slice(0, 6).map((c) => (
               <span key={c.name} title={c.name} className="h-3 w-3 rounded-full border border-white/20" style={{ background: c.hex }} />
             ))}
+            {product.rating_count > 0 && (
+              <span className="ml-2 flex items-center gap-1 font-mono text-[11px] text-white/50" data-testid={`product-card-rating-${product.id}`}>
+                <Star className="h-3 w-3 fill-[#FFB800] text-[#FFB800]" />{product.rating_avg} ({product.rating_count})
+              </span>
+            )}
           </div>
         </div>
         <span className="font-mono text-sm text-white/80">{money(product.price)}</span>

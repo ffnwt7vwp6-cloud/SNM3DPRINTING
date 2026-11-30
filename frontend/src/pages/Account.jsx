@@ -4,6 +4,7 @@ import { LogOut, Package } from "lucide-react";
 import { api, money } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { StatusBadge } from "../components/StatusBadge";
+import { MyQuotes } from "../components/MyQuotes";
 
 export default function Account() {
   const { user, logout } = useAuth();
@@ -41,11 +42,17 @@ export default function Account() {
               <div className="flex items-center gap-4"><StatusBadge status={o.status} /><span className="font-mono">{money(o.amount_paid || o.total)}</span></div>
             </div>
             <ul className="mt-4 space-y-1 text-sm text-white/70">
-              {o.items.map((i, idx) => <li key={idx}>{i.quantity} × {i.name}{i.color && ` — ${i.color}`}{i.note && ` — "${i.note}"`}</li>)}
+              {o.items.map((i, idx) => (
+                <li key={idx} className="flex flex-wrap items-center gap-x-3">
+                  <span>{i.quantity} × {i.name}{i.color && ` — ${i.color}`}{i.note && ` — "${i.note}"`}</span>
+                  {i.product_id && o.status !== "pending_payment" && <Link to={`/product/${i.product_id}#reviews`} className="text-xs text-[#FFB800] hover:underline" data-testid={`review-link-${o.id}-${idx}`}>Leave a review</Link>}
+                </li>
+              ))}
             </ul>
           </div>
         ))}
       </div>
+      <MyQuotes />
     </div>
   );
 }

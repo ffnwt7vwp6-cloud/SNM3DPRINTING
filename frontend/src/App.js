@@ -16,6 +16,7 @@ import Login from "./pages/Login";
 import Account from "./pages/Account";
 import { PaymentSuccess, PaymentCancel } from "./pages/PaymentResult";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import QuoteRequest from "./pages/QuoteRequest";
 
 function AppRouter() {
   const location = useLocation();
@@ -27,6 +28,7 @@ function AppRouter() {
       <Route path="/shop" element={<Shop />} />
       <Route path="/product/:id" element={<ProductPage />} />
       <Route path="/login" element={<Login />} />
+      <Route path="/quote" element={<ProtectedRoute><QuoteRequest /></ProtectedRoute>} />
       <Route path="/account" element={<ProtectedRoute><Account /></ProtectedRoute>} />
       <Route path="/admin" element={<ProtectedRoute admin><AdminDashboard /></ProtectedRoute>} />
       <Route path="/payment/success" element={<PaymentSuccess />} />

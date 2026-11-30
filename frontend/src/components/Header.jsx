@@ -10,6 +10,7 @@ const links = [
   { to: "/shop?category=custom", label: "Custom" },
   { to: "/shop?category=collectibles", label: "Collectibles" },
   { to: "/shop?category=desk-accessories", label: "Desk" },
+  { to: "/quote", label: "Get a quote" },
 ];
 
 export const Header = () => {
@@ -34,7 +35,7 @@ export const Header = () => {
         </Link>
         <nav className="hidden items-center gap-6 lg:flex">
           {links.map((l) => (
-            <Link key={l.label} to={l.to} className="nav-link" data-testid={`nav-link-${l.label.toLowerCase()}`}>{l.label}</Link>
+            <Link key={l.label} to={l.to} className="nav-link" data-testid={`nav-link-${l.label.toLowerCase().replace(/\s+/g, "-")}`}>{l.label}</Link>
           ))}
         </nav>
         <form onSubmit={submit} className="ml-auto hidden items-center md:flex">
@@ -68,7 +69,7 @@ export const Header = () => {
               </form>
               <nav className="mt-8 flex flex-col gap-5">
                 {links.map((l) => (
-                  <Link key={l.label} to={l.to} onClick={() => setMenu(false)} className="font-display text-2xl font-bold" data-testid={`mobile-nav-${l.label.toLowerCase()}`}>{l.label}</Link>
+                  <Link key={l.label} to={l.to} onClick={() => setMenu(false)} className="font-display text-2xl font-bold" data-testid={`mobile-nav-${l.label.toLowerCase().replace(/\s+/g, "-")}`}>{l.label}</Link>
                 ))}
                 {user?.role === "admin" && <Link to="/admin" onClick={() => setMenu(false)} className="font-display text-2xl font-bold text-[#00F0FF]">Admin</Link>}
               </nav>

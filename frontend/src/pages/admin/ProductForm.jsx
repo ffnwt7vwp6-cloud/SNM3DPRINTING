@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Loader2, X, Plus } from "lucide-react";
+import { ImagePlus, Loader2, X, Plus, Camera } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiError, imgUrl } from "../../lib/api";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../components/ui/dialog";
@@ -13,22 +13,49 @@ const Label = ({ children }) => <span className="font-mono text-xs uppercase tra
 const ColorEditor = ({ colors, setColors }) => {
   const [name, setName] = useState("");
   const [hex, setHex] = useState("#00F0FF");
+  const [uploadingIdx, setUploadingIdx] = useState(null);
+  const fileRef = useRef();
+  const target = useRef(null);
   const addColor = () => {
     if (!name.trim()) return;
     setColors([...colors, { name: name.trim(), hex: hex.toUpperCase() }]);
     setName("");
   };
+  const pickPhoto = (i) => { target.current = i; fileRef.current.click(); };
+  const uploadPhoto = async (file) => {
+    const i = target.current;
+    setUploadingIdx(i);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const { data } = await api.post("/admin/upload", fd);
+      setColors(colors.map((c, j) => (j === i ? { ...c, image: data.url } : c)));
+    } catch (e) {
+      toast.error(formatApiError(e));
+    } finally {
+      setUploadingIdx(null);
+      fileRef.current.value = "";
+    }
+  };
   return (
     <div>
       <Label>Colour options</Label>
+      <p className="mt-1 text-xs text-white/40">Add a photo to a colour and shoppers see it when they pick that colour.</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {colors.map((c, i) => (
-          <span key={i} className="flex items-center gap-2 rounded-full border border-white/10 py-1 pl-1.5 pr-2 text-xs" data-testid={`form-color-${i}`}>
-            <span className="h-4 w-4 rounded-full" style={{ background: c.hex }} />{c.name}
+          <span key={i} className="flex items-center gap-2 rounded-full border border-white/10 py-1 pl-1 pr-2 text-xs" data-testid={`form-color-${i}`}>
+            {c.image ? <img src={imgUrl(c.image)} alt="" className="h-6 w-6 rounded-full object-cover ring-2" style={{ "--tw-ring-color": c.hex }} />
+              : <span className="h-5 w-5 rounded-full" style={{ background: c.hex }} />}
+            {c.name}
+            <button type="button" onClick={() => pickPhoto(i)} title="Colour photo" className="text-white/50 hover:text-[#00F0FF]" data-testid={`form-color-photo-${i}`}>
+              {uploadingIdx === i ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}
+            </button>
+            {c.image && <button type="button" onClick={() => setColors(colors.map((x, j) => (j === i ? { ...x, image: null } : x)))} className="text-[10px] text-white/40 hover:text-white" data-testid={`form-color-photo-remove-${i}`}>no photo</button>}
             <button type="button" onClick={() => setColors(colors.filter((_, j) => j !== i))} data-testid={`form-remove-color-${i}`}><X className="h-3 w-3" /></button>
           </span>
         ))}
       </div>
+      <input ref={fileRef} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => e.target.files[0] && uploadPhoto(e.target.files[0])} data-testid="form-color-photo-file-input" />
       <div className="mt-3 flex gap-2">
         <input type="color" value={hex} onChange={(e) => setHex(e.target.value)} className="h-11 w-12 cursor-pointer rounded-lg border border-white/10 bg-transparent" data-testid="form-color-picker" />
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Colour name e.g. Galaxy Blue" className={`${inputCls} mt-0 flex-1`} data-testid="form-color-name-input"

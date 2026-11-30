@@ -22,13 +22,16 @@ export default function Login() {
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const toCheckout = params.get("next") === "checkout";
+  const next = params.get("next");
+  const toCheckout = next === "checkout";
+  const nextPath = next?.startsWith("/") && !next.startsWith("//") ? next : null;
+  const home = (u) => nextPath || (u.role === "admin" ? "/admin" : "/account");
 
-  if (user && !toCheckout) return <Navigate to={user.role === "admin" ? "/admin" : "/account"} replace />;
+  if (user && !toCheckout) return <Navigate to={home(user)} replace />;
 
   const done = (data) => {
     toast.success(`Welcome, ${data.name}`);
-    if (toCheckout) { navigate("/shop"); setOpen(true); } else navigate(data.role === "admin" ? "/admin" : "/account");
+    if (toCheckout) { navigate("/shop"); setOpen(true); } else navigate(home(data));
     setUser(data);
   };
 
@@ -48,7 +51,7 @@ export default function Login() {
   };
 
   const google = () => {
-    if (toCheckout) sessionStorage.setItem("snm3d_after_login", "/shop");
+    if (toCheckout || nextPath) sessionStorage.setItem("snm3d_after_login", nextPath || "/shop");
     // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
     const redirectUrl = window.location.origin + "/account";
     window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;

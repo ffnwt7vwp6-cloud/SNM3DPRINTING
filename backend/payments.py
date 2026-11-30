@@ -1,3 +1,4 @@
+import asyncio
 import os
 import uuid
 import logging
@@ -10,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from auth import get_current_user
 from db import db
+from emails import send_order_confirmation
 
 stripe.api_key = os.environ.get("STRIPE_SECRET_KEY") or "sk_test_emergent"
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
@@ -42,12 +44,12 @@ async def _build_items(items: List[CartItemIn]):
             raise HTTPException(400, "A product in your cart is no longer available")
         if it.quantity > p.get("stock", 0):
             raise HTTPException(400, f"Only {max(p.get('stock', 0), 0)} of {p['name']} left in stock")
-        color_names = [c["name"] for c in p.get("colors", [])]
-        color = it.color if it.color in color_names else (color_names[0] if color_names else None)
+        colors = p.get("colors", [])
+        chosen = next((c for c in colors if c["name"] == it.color), colors[0] if colors else None)
         lines.append({
             "product_id": p["id"], "name": p["name"], "price": float(p["price"]), "quantity": it.quantity,
-            "color": color, "note": it.note if p.get("allow_custom_note") else None,
-            "image": (p.get("images") or [None])[0],
+            "color": chosen["name"] if chosen else None, "note": it.note if p.get("allow_custom_note") else None,
+            "image": (chosen or {}).get("image") or (p.get("images") or [None])[0],
         })
     return lines
 
@@ -64,8 +66,12 @@ def _create_session(kwargs):
 @payments_router.post("/api/checkout")
 async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user)):
     lines = await _build_items(body.items)
+    return await create_checkout(user, lines, body.origin_url)
+
+
+async def create_checkout(user: dict, lines: list, origin_url: str, extra: Optional[dict] = None, free_shipping: bool = False):
     subtotal = round(sum(line["price"] * line["quantity"] for line in lines), 2)
-    shipping = 0.0 if subtotal >= FREE_SHIPPING_OVER else SHIPPING_FEE
+    shipping = 0.0 if free_shipping or subtotal >= FREE_SHIPPING_OVER else SHIPPING_FEE
     order_id = str(uuid.uuid4())
     line_items = [{
         "quantity": line["quantity"],
@@ -73,7 +79,7 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user)):
             "currency": CURRENCY, "unit_amount": int(round(line["price"] * 100)), "tax_behavior": "exclusive",
             "product_data": {
                 "name": line["name"], "tax_code": "txcd_99999999",
-                "description": " / ".join(filter(None, [line["color"] and f"Colour: {line['color']}", line["note"] and f"Note: {line['note']}"])) or None,
+                "description": " / ".join(filter(None, [line.get("color") and f"Colour: {line['color']}", line.get("note") and f"Note: {line['note']}"])) or None,
             },
         },
     } for line in lines]
@@ -82,8 +88,8 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user)):
             li["price_data"]["product_data"].pop("description")
     kwargs = dict(
         mode="payment", line_items=line_items, customer_email=user["email"],
-        success_url=f"{body.origin_url}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
-        cancel_url=f"{body.origin_url}/payment/cancel",
+        success_url=f"{origin_url}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
+        cancel_url=f"{origin_url}/payment/cancel",
         billing_address_collection="required",
         shipping_address_collection={"allowed_countries": ["AU", "NZ", "US", "GB", "CA"]},
         shipping_options=[{"shipping_rate_data": {
@@ -98,7 +104,7 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user)):
         "id": order_id, "user_id": user["user_id"], "email": user["email"], "name": user.get("name"),
         "items": lines, "subtotal": subtotal, "shipping": shipping, "total": round(subtotal + shipping, 2),
         "currency": CURRENCY, "status": "pending_payment", "payment_status": "pending",
-        "session_id": session.id, "created_at": now, "updated_at": now,
+        "session_id": session.id, "app_url": origin_url, "created_at": now, "updated_at": now, **(extra or {}),
     })
     await db.payment_transactions.insert_one({
         "session_id": session.id, "user_id": user["user_id"], "order_id": order_id,
@@ -106,6 +112,16 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user)):
         "payment_status": "pending", "created_at": now, "updated_at": now,
     })
     return {"checkout_url": session.url, "session_id": session.id, "order_id": order_id}
+
+
+async def expire_open_sessions(quote_id: str):
+    async for o in db.orders.find({"quote_id": quote_id, "status": "pending_payment"}, {"_id": 0, "session_id": 1}):
+        try:
+            stripe.checkout.Session.expire(o["session_id"])
+        except stripe.error.StripeError:
+            pass
+        await db.orders.update_one({"session_id": o["session_id"], "payment_status": {"$ne": "paid"}}, {"$set": {"status": "expired", "payment_status": "expired"}})
+        await db.payment_transactions.update_one({"session_id": o["session_id"], "payment_status": {"$ne": "paid"}}, {"$set": {"status": "expired", "payment_status": "expired"}})
 
 
 async def _mark_paid(session_id: str, s: dict):
@@ -123,9 +139,14 @@ async def _mark_paid(session_id: str, s: dict):
             "status": "paid", "payment_status": "paid", "amount_paid": (s.get("amount_total") or 0) / 100,
             "shipping_address": dict(address) if address else None, "updated_at": now,
         }})
-        order = await db.orders.find_one({"session_id": session_id}, {"_id": 0, "items": 1})
+        order = await db.orders.find_one({"session_id": session_id}, {"_id": 0, "id": 1, "items": 1, "quote_id": 1})
         for line in (order or {}).get("items", []):
-            await db.products.update_one({"id": line["product_id"]}, [{"$set": {"stock": {"$max": [0, {"$subtract": ["$stock", line["quantity"]]}]}}}])
+            if line.get("product_id"):
+                await db.products.update_one({"id": line["product_id"]}, [{"$set": {"stock": {"$max": [0, {"$subtract": ["$stock", line["quantity"]]}]}}}])
+        if order and order.get("quote_id"):
+            await db.quotes.update_one({"id": order["quote_id"]}, {"$set": {"status": "paid", "order_id": order["id"], "updated_at": now}})
+        if order:
+            asyncio.create_task(send_order_confirmation(order["id"]))
 
 
 @payments_router.get("/api/payments/status/{session_id}")

@@ -19,7 +19,7 @@ export const CartProvider = ({ children }) => {
 
   const add = (product, color, quantity = 1, note = "") => {
     const item = {
-      product_id: product.id, name: product.name, price: product.price, image: product.images?.[0],
+      product_id: product.id, name: product.name, price: product.price, image: color?.image || product.images?.[0],
       color: color?.name || null, hex: color?.hex || null, note: note || null, quantity,
     };
     setItems((prev) => {

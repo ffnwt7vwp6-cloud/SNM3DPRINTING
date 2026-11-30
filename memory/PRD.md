@@ -32,11 +32,31 @@ See /app/memory/product/requirements.md. It describes a modern, sleek e-commerce
   - Product management: add, edit and delete, photo upload and a colour editor.
   - Orders list with a status filter and status updates.
 
+## Implemented: Round 2 (2026-11-30)
+- **Order emails** (Resend, Emergent-managed, sender name "SNM3DPRINTING"):
+  - A confirmation email goes out when an order is paid.
+  - A shipped email goes out when the admin sets the order to Shipped.
+  - A quote-ready email goes out when the admin sends a price.
+  - Each order email is sent only once (an atomic flag on the order).
+- **Colour photos:** each colour can have its own photo, which the admin uploads with the camera button on the colour chip.
+  - Choosing a colour swaps the main photo, and colour photos also show as thumbnails.
+  - The cart uses the photo of the chosen colour.
+- **Reviews:** only customers with a paid order for the product can leave one, and only one per product.
+  - A review has 1–5 stars, a comment and up to 4 photos.
+  - The average rating shows on the product page and the shop card, and the admin can delete reviews.
+- **Custom quotes:** shoppers use /quote to upload design files (private; stl/obj/3mf/step/pdf/zip/images, 50MB each), a description, colour and quantity.
+  - The admin Quotes tab lets the owner set a price and message, or decline.
+  - The customer accepts and pays from their account through Stripe.
+  - Paying a quote creates an order and marks the quote as paid. Older checkout sessions for the same quote are expired.
+- **Layer height:** the homepage and product pages now show 0.2mm.
+
 ## Backlog
 - **P1:**
-  - Email order confirmations (Resend).
-  - Product reviews.
-  - Separate photos for each colour.
+  - Email order confirmations (Resend). Done in Round 2.
+  - Product reviews. Done in Round 2.
+  - Separate photos for each colour. Done in Round 2.
+  - Review moderation queue.
+  - Email notification to the owner when a new quote arrives (needs the owner's inbox email).
 - **P2:**
   - Promo codes.
   - STL file upload for custom quotes.

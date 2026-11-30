@@ -1,0 +1,45 @@
+{
+  "summary": "Round 2 E2E test of colour photos, reviews, custom quotes, Resend order emails, the 0.2mm stat, and regression. Backend: 32/32 pytest pass (new file test_round2_features.py with 12 tests, plus the 20 regression tests in test_snm3d_api.py). The lockout and regex fixes from iteration 1 now pass. Frontend Playwright passes for everything tested. Home and product tech strip show 0.2mm and no 0.12mm is left. Admin can upload a photo per colour with the camera button. Clicking a swatch changes product-main-image src, the colour photos show as thumbnails (clicking a thumbnail also selects its colour), and the cart line uses the colour photo. Reviews work: an anonymous visitor sees the sign-in note; an eligible buyer sees the form; submitting with no star shows a toast; a 4-star review with comment and photo posts; the zoom dialog opens; the rating summary '4 (1)' shows on the product page and on the shop card. Quotes work: anonymous /quote redirects to /login; an STL uploads; the request is submitted and shows as PENDING in /account my-quotes. Admin quotes tab: pending badge, download link (200 with admin cookie), Send disabled until a price is entered, Send quote changes the status to QUOTED, Decline works. Customer sees the price and message, Accept & pay goes to Stripe, and a real 4242 payment completed. The quote became PAID, the order has quote_id, amount_paid 20.0 AUD and free shipping, and it shows in admin Orders with the shipping address. Emails: confirmation_email_id was set after payment. Admin set the order to Shipped and shipped_email_id was set. The quote-ready email got 202. Sending to example.com gives 422 as expected. Header: hamburger at 1023px, desktop nav at 1024px or wider. At 390px there is no horizontal overflow on /, /shop, product, /login or the filtered shop.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/quotes/{id}/checkout", "issue": "Each click on 'Accept & pay' creates a new Stripe session and a new pending_payment order. Two stray pending orders per quote were seen. If the customer pays two open sessions (for example two tabs), they are charged twice. The second _mark_paid just overwrites quote.order_id. Fix: reuse the open session for the quote, or expire earlier sessions."},
+      {"endpoint": "PATCH /api/admin/orders/{id} -> send_order_shipped", "issue": "_send_order_email checks the flag and sets it in two separate steps, not atomically. Setting Shipped twice in quick succession can send the email twice. Setting it again later is correctly skipped (verified)."},
+      {"endpoint": "POST /api/products/{id}/reviews", "issue": "Images only need to start with /api/files/, so a reviewer can attach any file path, including another user's upload or a private design path. The private file is still guarded at serve time, but it shows as a broken image. Check that db.files has uploaded_by = user and private = false."},
+      {"endpoint": "PATCH /api/admin/quotes/{id}", "issue": "A quote can be moved quoted -> declined while a Stripe session for it is still open. The customer can still finish paying the old session, and _mark_paid then sets the declined quote to paid."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Anonymous 'Get a quote'", "issue": "ProtectedRoute redirects to /login with no next param, so after signing in the user lands on /account, not /quote. Pass next=/quote (or location state) and send the user back after login.", "affected_selectors": ["[data-testid=nav-link-get-a-quote]", "[data-testid=mobile-nav-get-a-quote]"]}
+    ],
+    "design_issues": [
+      {"screen": "Product page reviews", "issues": ["After posting a review, the side panel says 'Reviews can be left by customers who have bought this print.' to a customer who has bought it. Show 'Thanks, you've reviewed this print' instead."]},
+      {"screen": "Account order history", "issues": ["The 'Leave a review' link still shows on an order line after the customer has reviewed that product."]},
+      {"screen": "Product page tech strip at 390px", "issues": ["'PLA+/PETG' fills its cell edge to edge (tight). Consider a smaller font on mobile."]},
+      {"screen": "Product page", "issues": ["When colours[0] has a photo, it replaces the product's main gallery photo as the first image. That is probably intended, but the general product photo then only shows as a thumbnail."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_round2_features.py", "/app/backend/tests/test_snm3d_api.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Quote checkout: reuse or expire existing open sessions so one quote cannot be paid twice, and block payment or mark-paid on declined quotes",
+    "Redirect back to /quote after login when the user came from the protected /quote route",
+    "Reviews: check that review image paths are public files uploaded by the reviewer",
+    "Optional: set the email flags atomically, and fix the post-review panel text and the account 'Leave a review' link"
+  ],
+  "critical_code_review_comments": [
+    "payments.create_checkout for quotes: the order carries quote_id, but nothing stops several pending orders and paid sessions for the same quote",
+    "emails._send_order_email: check-then-set race. Use find_one_and_update with {flag: {$exists: false}} to claim the send before sending",
+    "reviews.create_review: image URL check is prefix-only",
+    "ProductForm ColorEditor.uploadPhoto uses the `colors` value captured when the upload started. Editing colours during an upload can drop those edits (low risk)",
+    "Admin quote download is a plain <a href> that relies on the 15-minute access_token cookie. If the token has expired, the click gives a raw 401 JSON page with no refresh"
+  ],
+  "updated_files": ["/app/backend/tests/test_round2_features.py (new)", "/app/backend/tests/test_snm3d_api.py (customer fixture now cleans up its user/orders)"],
+  "success_rate": {"backend": "100% (32/32)", "frontend": "100% of tested flows; 1 minor integration issue (quote login redirect) plus copy/UX nits"},
+  "test_credentials": "Admin admin@snm3dprinting.com / Admin@3D2026 from /app/memory/test_credentials.md worked. The email test customers used delivered+<label>@resend.dev; the provider accepts these (202).",
+  "seed_data_creation": "Created TEST_UI Colour Vase, TEST_R2 Product, TEST_R2 and TEST_UI users (example.com and delivered+...@resend.dev), paid orders inserted directly in mongo, reviews, quotes, design and review uploads, and one real Stripe sandbox payment for A$20 on a quote. All of it was deleted by id or user_id, including the 2 test_cust_* users left by earlier runs of test_snm3d_api.py. Storage objects stay in the bucket because there is no delete API, but their db.files records were removed. All seeded product stocks were verified at 25 and are unchanged. The main agent's 'Quote Tester' quote (qt_5636@example.com) was left alone.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with -n 0. To make a buyer eligible for a review, insert a paid order in mongo (see the _paid_order helper in test_round2_features.py). On Stripe checkout, the habanero iframe has the 'Save my information' Link checkbox (#payment-linkOptInInput) ticked by default and then asks for a phone number. Untick it by clicking its label text before Pay. Shipping fields are #shippingAddress-*, card fields are #payment-numberInput/expiryInput/cvcInput, and Pay is button[type=submit] in that iframe. The admin pending-quotes badge loads with stats, so wait about 2 seconds before checking it."
+}

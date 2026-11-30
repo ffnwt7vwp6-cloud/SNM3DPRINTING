@@ -7,8 +7,7 @@ from contextlib import suppress
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import FastAPI, APIRouter, Depends, File, HTTPException, Query, UploadFile
-from fastapi.responses import Response
+from fastapi import FastAPI, APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel
 from starlette.middleware.cors import CORSMiddleware
@@ -17,12 +16,15 @@ from db import db, client
 from auth import auth_router, get_current_user, require_admin, seed_admin
 from payments import payments_router
 from seed import seed_products
-from storage import init_storage, put_object, get_object
+from storage import init_storage
+from uploads import uploads_router
+from reviews import reviews_router
+from quotes import quotes_router
+from emails import send_order_shipped
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
-APP_NAME = os.environ["APP_NAME"]
 CATEGORIES = [
     {"slug": "home-decor", "name": "Home Décor"},
     {"slug": "gadgets", "name": "Gadgets"},
@@ -34,7 +36,6 @@ CATEGORIES = [
 ]
 CATEGORY_SLUGS = {c["slug"] for c in CATEGORIES}
 ORDER_STATUSES = ["pending_payment", "paid", "printing", "shipped", "delivered", "cancelled", "refunded", "expired", "failed"]
-MIME = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif"}
 
 INDEXES: dict[str, list[IndexModel]] = {
     "users": [IndexModel([("email", ASCENDING)], name="email", unique=True),
@@ -49,6 +50,11 @@ INDEXES: dict[str, list[IndexModel]] = {
                IndexModel([("session_id", ASCENDING)], name="session_id"),
                IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created")],
     "payment_transactions": [IndexModel([("session_id", ASCENDING)], name="session_id", unique=True)],
+    "reviews": [IndexModel([("product_id", ASCENDING), ("created_at", DESCENDING)], name="product_created"),
+                IndexModel([("product_id", ASCENDING), ("user_id", ASCENDING)], name="product_user", unique=True)],
+    "quotes": [IndexModel([("id", ASCENDING)], name="id", unique=True),
+               IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
+               IndexModel([("created_at", DESCENDING)], name="created_desc")],
     "files": [IndexModel([("storage_path", ASCENDING)], name="storage_path")],
 }
 
@@ -69,6 +75,7 @@ api = APIRouter(prefix="/api")
 class Color(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     hex: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+    image: Optional[str] = None
 
 
 class ProductIn(BaseModel):
@@ -156,33 +163,6 @@ async def delete_product(product_id: str, _: dict = Depends(require_admin)):
     return {"ok": True}
 
 
-@api.post("/admin/upload")
-async def upload_image(file: UploadFile = File(...), admin: dict = Depends(require_admin)):
-    ext = (file.filename or "").rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else ""
-    if ext not in MIME:
-        raise HTTPException(400, "Only JPG, PNG, WEBP or GIF images are allowed")
-    data = await file.read()
-    if len(data) > 10 * 1024 * 1024:
-        raise HTTPException(400, "Image must be under 10MB")
-    path = f"{APP_NAME}/products/{uuid.uuid4()}.{ext}"
-    result = await asyncio.to_thread(put_object, path, data, MIME[ext])
-    await db.files.insert_one({
-        "id": str(uuid.uuid4()), "storage_path": result["path"], "original_filename": file.filename,
-        "content_type": MIME[ext], "size": result.get("size"), "uploaded_by": admin["user_id"],
-        "is_deleted": False, "created_at": datetime.now(timezone.utc).isoformat(),
-    })
-    return {"url": f"/api/files/{result['path']}"}
-
-
-@api.get("/files/{path:path}")
-async def serve_file(path: str):
-    record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
-    if not record:
-        raise HTTPException(404, "File not found")
-    data, _ = await asyncio.to_thread(get_object, path)
-    return Response(content=data, media_type=record["content_type"], headers={"Cache-Control": "public, max-age=86400"})
-
-
 @api.get("/orders/mine")
 async def my_orders(user: dict = Depends(get_current_user)):
     return await db.orders.find({"user_id": user["user_id"], "status": {"$ne": "pending_payment"}}, {"_id": 0}).sort("created_at", -1).to_list(200)
@@ -201,6 +181,8 @@ async def update_order(order_id: str, body: OrderStatusIn, _: dict = Depends(req
     res = await db.orders.update_one({"id": order_id}, {"$set": {"status": body.status, "updated_at": datetime.now(timezone.utc).isoformat()}})
     if not res.matched_count:
         raise HTTPException(404, "Order not found")
+    if body.status == "shipped":
+        asyncio.create_task(send_order_shipped(order_id))
     return await db.orders.find_one({"id": order_id}, {"_id": 0})
 
 
@@ -217,12 +199,16 @@ async def admin_stats(_: dict = Depends(require_admin)):
         "in_production": await db.orders.count_documents({"status": {"$in": ["paid", "printing"]}}),
         "products": await db.products.count_documents({}),
         "customers": await db.users.count_documents({"role": "customer"}),
+        "pending_quotes": await db.quotes.count_documents({"status": "pending"}),
     }
 
 
 app.include_router(api)
 app.include_router(auth_router)
 app.include_router(payments_router)
+app.include_router(uploads_router)
+app.include_router(reviews_router)
+app.include_router(quotes_router)
 
 app.add_middleware(
     CORSMiddleware, allow_credentials=True, allow_origin_regex=".*", allow_methods=["*"], allow_headers=["*"],

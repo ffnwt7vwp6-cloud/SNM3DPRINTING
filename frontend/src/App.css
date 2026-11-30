@@ -118,3 +118,7 @@
   from { opacity: 0; transform: translateY(16px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+@keyframes fadeIn { from { opacity: 0.3; } to { opacity: 1; } }
+@media (min-width: 1024px) { .icon-btn.lg\:hidden { display: none; } }
+@media (max-width: 639px) { .icon-btn.hidden { display: none; } }

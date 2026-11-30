@@ -23,3 +23,12 @@
 
 ## Seed Data
 Demo products across the categories so the store isn't empty (owner will replace with own).
+
+## Round 2
+User: "yeah add that pls also change the layer height to 0.2mm"
+("that" = all four suggested items, assumed by E1:)
+- Order emails: email customers when they order and again when the order is shipped (Resend, Emergent-managed).
+- Colour photos: show a different product photo for each colour a shopper picks; admin can upload a photo per colour.
+- Product reviews: buyers leave star ratings and photos of their prints.
+- Custom quote requests: customers upload their own design and ask for a price; admin sees requests and can reply with a quote.
+- Homepage stat: change "0.12mm layer precision" to 0.2mm.
