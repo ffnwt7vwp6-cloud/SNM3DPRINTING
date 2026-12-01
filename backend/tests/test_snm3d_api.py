@@ -176,13 +176,13 @@ class TestAdminProducts:
 class TestCheckout:
     def test_checkout_requires_auth(self):
         p = requests.get(f"{API}/products").json()[0]
-        r = requests.post(f"{API}/checkout", json={"items": [{"product_id": p["id"], "quantity": 1}], "origin_url": BASE_URL})
+        r = requests.post(f"{API}/checkout", json={"items": [{"product_id": p["id"], "quantity": 1}], "origin_url": BASE_URL, "postcode": "2000"})
         assert r.status_code == 401
 
     def test_checkout_session(self, customer):
         p = requests.get(f"{API}/products", params={"category": "custom"}).json()[0]
         r = customer.post(f"{API}/checkout", json={"items": [{"product_id": p["id"], "color": p["colors"][1]["name"],
-                                                               "quantity": 1, "note": "TEST_note"}], "origin_url": BASE_URL})
+                                                               "quantity": 1, "note": "TEST_note"}], "origin_url": BASE_URL, "postcode": "2000"})
         assert r.status_code == 200, r.text
         data = r.json()
         assert "checkout.stripe.com" in data["checkout_url"]
@@ -193,7 +193,7 @@ class TestCheckout:
         assert all(o["id"] != data["order_id"] for o in mine)
 
     def test_checkout_invalid_product(self, customer):
-        r = customer.post(f"{API}/checkout", json={"items": [{"product_id": "nope", "quantity": 1}], "origin_url": BASE_URL})
+        r = customer.post(f"{API}/checkout", json={"items": [{"product_id": "nope", "quantity": 1}], "origin_url": BASE_URL, "postcode": "2000"})
         assert r.status_code == 400
 
     def test_status_unknown(self):

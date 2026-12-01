@@ -76,7 +76,7 @@ def _checkout(s, pid, color=None):
     item = {"product_id": pid, "quantity": 1}
     if color:
         item["color"] = color
-    return s.post(f"{API}/checkout", json={"items": [item], "origin_url": BASE_URL})
+    return s.post(f"{API}/checkout", json={"items": [item], "origin_url": BASE_URL, "postcode": "2000"})
 
 
 # --- Terms ---

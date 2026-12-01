@@ -7,6 +7,7 @@ import { QuotesAdmin } from "./QuotesAdmin";
 import { PromosAdmin } from "./PromosAdmin";
 import { AlertSettings } from "./AlertSettings";
 import { TermsAdmin } from "./TermsAdmin";
+import { ShippingAdmin } from "./ShippingAdmin";
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState(null);
@@ -41,12 +42,14 @@ export default function AdminDashboard() {
             Quotes{stats?.pending_quotes > 0 && <span className="ml-2 rounded-full bg-[#FFB800] px-1.5 font-mono text-[10px] text-black" data-testid="pending-quotes-badge">{stats.pending_quotes}</span>}
           </TabsTrigger>
           <TabsTrigger value="promos" className="rounded-full px-6 data-[state=active]:bg-white data-[state=active]:text-black" data-testid="admin-tab-promos">Discounts</TabsTrigger>
+          <TabsTrigger value="shipping" className="rounded-full px-6 data-[state=active]:bg-white data-[state=active]:text-black" data-testid="admin-tab-shipping">Shipping</TabsTrigger>
           <TabsTrigger value="terms" className="rounded-full px-6 data-[state=active]:bg-white data-[state=active]:text-black" data-testid="admin-tab-terms">Terms</TabsTrigger>
         </TabsList>
         <TabsContent value="products" className="mt-8"><ProductsAdmin onChange={loadStats} /></TabsContent>
         <TabsContent value="orders" className="mt-8"><OrdersAdmin onChange={loadStats} /></TabsContent>
         <TabsContent value="quotes" className="mt-8"><AlertSettings /><QuotesAdmin onChange={loadStats} /></TabsContent>
         <TabsContent value="promos" className="mt-8"><PromosAdmin /></TabsContent>
+        <TabsContent value="shipping" className="mt-8"><ShippingAdmin /></TabsContent>
         <TabsContent value="terms" className="mt-8"><TermsAdmin /></TabsContent>
       </Tabs>
     </div>

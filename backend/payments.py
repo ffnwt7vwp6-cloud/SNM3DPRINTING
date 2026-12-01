@@ -15,12 +15,11 @@ from db import db
 from emails import send_order_confirmation
 from datetime import timedelta
 from promos import resolve_promo, stripe_coupon, claim_promo, release_promo
+from shipping import FREE_SHIPPING_OVER, quote as shipping_quote, get_shipping_config, zone_for
 
-stripe.api_key = os.environ.get("STRIPE_SECRET_KEY") or "sk_test_emergent"
-STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+stripe.api_key = os.environ["STRIPE_SECRET_KEY"]
+STRIPE_WEBHOOK_SECRET = os.environ["STRIPE_WEBHOOK_SECRET"]
 CURRENCY = "aud"
-FREE_SHIPPING_OVER = 80.0
-SHIPPING_FEE = 9.95
 TAX_MODE = "calc_only"
 PROMO_SESSION_MINUTES = 30
 logger = logging.getLogger(__name__)
@@ -39,6 +38,7 @@ class CheckoutIn(BaseModel):
     items: List[CartItemIn] = Field(min_length=1)
     origin_url: str
     promo_code: Optional[str] = Field(None, max_length=30)
+    postcode: Optional[str] = Field(None, max_length=10)
 
 
 async def _build_items(items: List[CartItemIn]):
@@ -81,10 +81,16 @@ def _create_session(kwargs):
 @payments_router.post("/api/checkout")
 async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user)):
     lines = await _build_items(body.items)
-    if not (body.promo_code and body.promo_code.strip()):
-        return await create_checkout(user, lines, body.origin_url)
-    code = body.promo_code.strip().upper()
     subtotal = round(sum(line["price"] * line["quantity"] for line in lines), 2)
+    if subtotal >= FREE_SHIPPING_OVER and not (body.postcode or "").strip():
+        ship = {"postcode": None, "zone": None, "rate": 0.0, "free": True, "shipping": 0.0}
+    elif not (body.postcode or "").strip():
+        raise HTTPException(400, "Enter your postcode to calculate shipping")
+    else:
+        ship = await shipping_quote(body.postcode, subtotal)
+    if not (body.promo_code and body.promo_code.strip()):
+        return await create_checkout(user, lines, body.origin_url, ship=ship)
+    code = body.promo_code.strip().upper()
     stale = (datetime.now(timezone.utc) - timedelta(minutes=PROMO_SESSION_MINUTES + 1)).isoformat()
     await expire_sessions({"promo_code": code, "created_at": {"$lt": stale}})
     promo = await resolve_promo(code, user, subtotal)
@@ -98,7 +104,7 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user)):
         await expire_sessions({"promo_code": code, "user_id": user["user_id"]})
         await claim_promo(code)
         try:
-            return await create_checkout(user, lines, body.origin_url, promo=promo)
+            return await create_checkout(user, lines, body.origin_url, promo=promo, ship=ship)
         except Exception:
             await release_promo(code)
             raise
@@ -106,9 +112,11 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user)):
         await db.promo_locks.delete_one({"key": lock})
 
 
-async def create_checkout(user: dict, lines: list, origin_url: str, extra: Optional[dict] = None, free_shipping: bool = False, promo=None):
+async def create_checkout(user: dict, lines: list, origin_url: str, extra: Optional[dict] = None, free_shipping: bool = False, promo=None, ship: Optional[dict] = None):
     subtotal = round(sum(line["price"] * line["quantity"] for line in lines), 2)
-    shipping = 0.0 if free_shipping or subtotal >= FREE_SHIPPING_OVER else SHIPPING_FEE
+    ship = ship or {"postcode": None, "zone": None, "rate": 0.0, "free": True, "shipping": 0.0}
+    shipping = 0.0 if free_shipping else ship["shipping"]
+    ship_label = "Free shipping" if shipping == 0 else f"Shipping to {ship['postcode']} - {ship['zone']}"
     discount = promo[1] if promo else 0.0
     order_id = str(uuid.uuid4())
     line_items = [{
@@ -131,7 +139,7 @@ async def create_checkout(user: dict, lines: list, origin_url: str, extra: Optio
         billing_address_collection="required",
         shipping_address_collection={"allowed_countries": ["AU"]},
         shipping_options=[{"shipping_rate_data": {
-            "type": "fixed_amount", "display_name": "Free shipping" if shipping == 0 else "Standard shipping",
+            "type": "fixed_amount", "display_name": ship_label[:100],
             "fixed_amount": {"amount": int(round(shipping * 100)), "currency": CURRENCY}, "tax_behavior": "exclusive",
         }}],
         metadata={"user_id": user["user_id"], "order_id": order_id},
@@ -150,7 +158,8 @@ async def create_checkout(user: dict, lines: list, origin_url: str, extra: Optio
         "id": order_id, "user_id": user["user_id"], "email": user["email"], "name": user.get("name"),
         "items": lines, "subtotal": subtotal, "shipping": shipping, "discount": discount,
         "promo_code": promo[0]["code"] if promo else None,
-        "promo_first_order": bool(promo and promo[0].get("first_order_only")), "total": round(subtotal - discount + shipping, 2),
+        "promo_first_order": bool(promo and promo[0].get("first_order_only")),
+        "shipping_postcode": ship["postcode"], "shipping_zone": ship["zone"], "total": round(subtotal - discount + shipping, 2),
         "currency": CURRENCY, "status": "pending_payment", "payment_status": "pending",
         "session_id": session.id, "app_url": origin_url, "created_at": now, "updated_at": now, **(extra or {}),
     })
@@ -189,6 +198,20 @@ async def expire_open_sessions(quote_id: str):
     await expire_sessions({"quote_id": quote_id})
 
 
+async def _postcode_mismatch(session_id: str, actual: Optional[str]):
+    order = await db.orders.find_one({"session_id": session_id}, {"_id": 0, "shipping_postcode": 1, "shipping": 1})
+    quoted = (order or {}).get("shipping_postcode")
+    if not order or not quoted or not actual or order.get("shipping", 0) == 0 or actual.strip() == quoted:
+        return None
+    try:
+        real = zone_for(await get_shipping_config(), actual.strip())
+    except ValueError:
+        return {"quoted_postcode": quoted, "actual_postcode": actual, "quoted_rate": order["shipping"], "actual_rate": None, "actual_zone": None}
+    if abs(real["rate"] - order["shipping"]) < 0.005:
+        return None
+    return {"quoted_postcode": quoted, "actual_postcode": actual, "quoted_rate": order["shipping"], "actual_rate": real["rate"], "actual_zone": real["zone"]}
+
+
 async def _mark_paid(session_id: str, s: dict):
     now = datetime.now(timezone.utc).isoformat()
     res = await db.payment_transactions.update_one(
@@ -200,9 +223,10 @@ async def _mark_paid(session_id: str, s: dict):
         details = s.get("customer_details") or {}
         shipping = (s.get("collected_information") or {}).get("shipping_details") or s.get("shipping_details") or {}
         address = shipping.get("address") or details.get("address")
+        mismatch = await _postcode_mismatch(session_id, (address or {}).get("postal_code"))
         await db.orders.update_one({"session_id": session_id}, {"$set": {
             "status": "paid", "payment_status": "paid", "amount_paid": (s.get("amount_total") or 0) / 100, "status_history.paid": now,
-            "shipping_address": dict(address) if address else None, "updated_at": now,
+            "shipping_address": dict(address) if address else None, "shipping_mismatch": mismatch, "updated_at": now,
         }})
         order = await db.orders.find_one({"session_id": session_id}, {"_id": 0, "id": 1, "user_id": 1, "items": 1, "quote_id": 1, "promo_code": 1, "promo_released": 1})
         for line in (order or {}).get("items", []):

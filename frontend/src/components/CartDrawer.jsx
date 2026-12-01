@@ -8,6 +8,7 @@ import { useAuth } from "../context/AuthContext";
 import { api, formatApiError, imgUrl, money } from "../lib/api";
 import { PromoField } from "./PromoField";
 import { isSoldOut } from "../lib/product";
+import { PostcodeField, useShippingQuote } from "./PostcodeField";
 
 const FREE = 80;
 
@@ -17,7 +18,11 @@ export const CartDrawer = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [promo, setPromo] = useState(null);
-  const shipping = subtotal >= FREE || subtotal === 0 ? 0 : 9.95;
+  const free = subtotal >= FREE;
+  const ship = useShippingQuote(subtotal);
+  const shipping = free || !ship.quote ? 0 : ship.quote.rate;
+  const needsPostcode = !free && !ship.quote;
+  const quoting = ship.busy;
   const discount = promo ? Math.min(subtotal, promo.discount) : 0;
 
   const [catalog, setCatalog] = useState(null);
@@ -48,7 +53,7 @@ export const CartDrawer = () => {
     setLoading(true);
     try {
       const payload = items.map(({ product_id, color, quantity, note }) => ({ product_id, color, quantity, note }));
-      const { data } = await api.post("/checkout", { items: payload, origin_url: window.location.origin, promo_code: promo?.code || null });
+      const { data } = await api.post("/checkout", { items: payload, origin_url: window.location.origin, promo_code: promo?.code || null, postcode: ship.quote?.postcode || null });
       window.location.href = data.checkout_url;
     } catch (e) {
       toast.error(formatApiError(e));
@@ -98,17 +103,22 @@ export const CartDrawer = () => {
               ))}
             </ul>
             <div className="space-y-2 border-t border-white/[0.06] p-6 text-sm">
-              <div className="pb-3"><PromoField subtotal={subtotal} promo={promo} setPromo={setPromo} /></div>
+              <div className="space-y-3 pb-3">
+                <PostcodeField ship={ship} free={free} />
+                <PromoField subtotal={subtotal} promo={promo} setPromo={setPromo} />
+              </div>
               <div className="flex justify-between text-white/60"><span>Subtotal</span><span className="font-mono" data-testid="cart-subtotal">{money(subtotal)}</span></div>
               {discount > 0 && <div className="flex justify-between text-[#00F0FF]"><span>Discount ({promo.code})</span><span className="font-mono" data-testid="cart-discount">−{money(discount)}</span></div>}
-              <div className="flex justify-between text-white/60"><span>Shipping</span><span className="font-mono">{shipping ? money(shipping) : "Free"}</span></div>
+              <div className="flex justify-between text-white/60"><span>Shipping{ship.quote && !free ? ` (${ship.quote.postcode})` : ""}</span>
+                <span className="font-mono" data-testid="cart-shipping">{free ? "Free" : ship.quote ? money(shipping) : "Enter postcode"}</span></div>
               <div className="flex justify-between pt-2 font-display text-lg font-bold"><span>Total</span><span className="font-mono" data-testid="cart-total">{money(subtotal - discount + shipping)}</span></div>
-              <button onClick={checkout} disabled={loading || blocked} className="btn-primary mt-4 w-full" data-testid="stripe-checkout-button">
+              <button onClick={checkout} disabled={loading || blocked || needsPostcode || quoting} className="btn-primary mt-4 w-full" data-testid="stripe-checkout-button">
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />} Secure checkout
               </button>
               {blocked && <p className="text-center text-xs text-[#FF3366]" data-testid="cart-blocked-note">Remove or change the marked items to check out.</p>}
+              {!blocked && needsPostcode && <p className="text-center text-xs text-[#FFB800]" data-testid="cart-postcode-note">Enter your postcode to see shipping and check out.</p>}
               <p className="text-center text-[11px] text-white/40" data-testid="cart-checkout-note">
-                Ships within Australia only. Card or Apple Pay, secured by Stripe. By checking out you agree to our{" "}
+                Ships within Australia only via Australia Post - use the same postcode at checkout. Card or Apple Pay, secured by Stripe. By checking out you agree to our{" "}
                 <Link to="/terms" onClick={() => setOpen(false)} className="underline hover:text-white" data-testid="cart-terms-link">Terms & conditions</Link>.
               </p>
             </div>

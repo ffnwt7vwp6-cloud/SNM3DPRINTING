@@ -60,6 +60,13 @@ export const OrdersAdmin = ({ onChange }) => {
             </ul>
             {o.discount > 0 && <p className="mt-2 font-mono text-xs text-[#00F0FF]">Code {o.promo_code}: −{money(o.discount)}</p>}
             {["paid", "printing", "shipped", "delivered"].includes(o.status) && <TrackingEditor order={o} onSaved={load} />}
+            {o.shipping_postcode && <p className="mt-2 font-mono text-xs text-white/50" data-testid={`admin-order-shipping-${o.id}`}>Shipping quoted for {o.shipping_postcode} · {o.shipping_zone} · {o.shipping ? money(o.shipping) : "free"}</p>}
+            {o.shipping_mismatch && (
+              <p className="mt-2 rounded-lg border border-[#FFB800]/40 bg-[#FFB800]/10 px-3 py-2 text-xs text-[#FFB800]" data-testid={`admin-order-mismatch-${o.id}`}>
+                Postcode mismatch: shipping was charged for {o.shipping_mismatch.quoted_postcode} ({money(o.shipping_mismatch.quoted_rate)}), but the delivery address is {o.shipping_mismatch.actual_postcode}
+                {o.shipping_mismatch.actual_rate != null ? ` (${o.shipping_mismatch.actual_zone}, ${money(o.shipping_mismatch.actual_rate)})` : ""}. Check before sending.
+              </p>
+            )}
             {o.shipping_address && (
               <p className="mt-3 font-mono text-xs text-white/40">Ship to: {[o.shipping_address.line1, o.shipping_address.line2, o.shipping_address.city, o.shipping_address.state, o.shipping_address.postal_code, o.shipping_address.country].filter(Boolean).join(", ")}</p>
             )}

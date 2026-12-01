@@ -94,6 +94,39 @@ See /app/memory/product/requirements.md. It describes a modern, sleek e-commerce
   - Re-tested 2026-12-01: zero stock → 400 "Prism Phone Stand is sold out"; unknown colour "Neon Pink" → 400 with that message; a valid colour still creates a session.
 - **Store state after testing:** all products are in stock (25), no product or colour is marked sold out, the default terms are in place, and there are no pending orders.
 
+## Implemented: Round 6 (2026-12-02): shipping by postcode (Australia Post zones), print time badge
+- **Shipping zones** (backend/shipping.py) are built from the Australia Post Parcel Post zones in the Rates Determination. The first matching zone wins. All rates are editable placeholders:
+  - Metro (N1, V1, Q1, S1, W1): A$9.95.
+  - Regional (N2, V2, Q2, S2): A$12.95. ACT is N2, so Canberra is Regional.
+  - Remote, WA, NT & TAS (Q3, Q4, W2, W3, T1, NT1): A$16.95.
+  - Islands (NF, W4): A$24.95.
+  - Any other postcode: A$24.95 (fallback).
+- **Storage and endpoints:**
+  - The config is stored in db.settings id=shipping. If none is saved, the defaults apply.
+  - GET /api/shipping/quote is public.
+  - GET/PUT /api/admin/shipping and GET /api/admin/shipping/defaults are admin only.
+- **Free shipping over A$80 is unchanged:** it is based on the subtotal before discount, and the postcode is optional over A$80.
+- **Cart:**
+  - Postcode input, remembered in localStorage. It shows the zone and rate, and checkout is disabled until a valid postcode is entered under A$80 and while a quote is loading.
+  - A stale quote is cleared when the postcode changes.
+- **Checkout:**
+  - Requires a postcode under A$80. The Stripe shipping option reads "Shipping to {postcode} - {zone}", and the order stores shipping_postcode and shipping_zone.
+  - After payment, if the Stripe delivery postcode would cost a different rate, the order gets shipping_mismatch, shown as a warning in Admin > Orders. Hosted Stripe Checkout can't re-price shipping live.
+- **Admin > Shipping:** edit zones (name, Australia Post label, ranges, rate), add or remove zones, set the fallback rate, reload the Australia Post defaults, test a postcode, and see a warning for overlapping ranges.
+- **Print time badge:**
+  - Every product page shows "Printed & dispatched by {date} if you order today". The date counts print_days business days in Sydney time and skips weekends and national public holidays (New Year, Australia Day, Good Friday, Easter Monday, Anzac Day, Christmas, Boxing Day, plus weekend substitutes).
+  - The badge is hidden when the product is sold out.
+  - The product form field is "Print & dispatch time (business days)", saved as print_days (1-30, default 2 = 48h).
+- **Other changes:**
+  - The Stripe keys no longer have hard-coded fallbacks.
+  - Older tests now send postcode 2000.
+- **Tests:** 104/104 backend tests pass, excluding the two owner-alert tests, which only run with a real owner inbox. iteration_6 frontend passed 100%.
+
+## Implemented: Round 5b (2026-12-02): product size
+- **Admin product form:** new "Size in mm (width x depth x height)" field (e.g. 22x22x12), saved as product.size (optional, max 40 characters; 422 if longer). Leave it empty to hide the size.
+- **Product page:** shows a Size pill with a ruler icon, formatted like "22 × 22 × 12 mm" (formatSize in lib/product.js; "mm" is added if missing).
+- **Products:** none of the seeded products has a size set; the owner adds sizes.
+
 ## Backlog
 - **P1:**
   - Email order confirmations (Resend). Done in Round 2.

@@ -49,3 +49,17 @@ Sold out features for colours and products"
 - Apple Pay at checkout (via Stripe).
 - Shipping to Australia only.
 - Sold out: owner can mark whole products and individual colours as sold out; shoppers can't buy them.
+
+## Round 5
+User: "Shipping By Postcode: Charge different shipping rates depending on where in Australia the customer lives
+Print Time Badge: Show an estimated print-and-dispatch date on every product page"
+- Shipping by postcode: owner sets shipping rates per Australian zone/postcode range in admin (start with sensible placeholder rates the owner can edit). Existing free-shipping-over-A$80 rule stays.
+- Print time badge: every product page shows an estimated print-and-dispatch date; owner can set print time per product (default matches the site's 48h print & dispatch).
+
+## Round 6 (pending owner info - do last)
+User: "Social media and business email to bottom (I will send the info later so leave this one for last )"
+- Footer: owner's social media links and business email. Waiting on details from owner.
+
+## Round 5b (send after Round 5 finishes)
+User: "could u also add smth so in admin I can put a little description about the size of the certain product eg 22x22x12"
+- Admin can enter a size/dimensions text per product (e.g. 22x22x12), shown on the product page. Unit: mm (owner's choice).

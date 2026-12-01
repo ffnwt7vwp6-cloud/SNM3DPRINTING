@@ -197,7 +197,7 @@ class TestPromos:
     def test_checkout_with_promo(self, admin, buyer):
         p = _promo(admin, value=25)
         r = buyer.post(f"{API}/checkout", json={"items": [{"product_id": PRODUCT2_ID, "quantity": 2}],
-                                                "origin_url": BASE_URL, "promo_code": p["code"].lower()})
+                                                "origin_url": BASE_URL, "postcode": "2000", "promo_code": p["code"].lower()})
         assert r.status_code == 200, r.text
         o = mdb.orders.find_one({"id": r.json()["order_id"]})
         assert o["subtotal"] == 78.0 and o["discount"] == 19.5 and o["promo_code"] == p["code"]
@@ -205,11 +205,11 @@ class TestPromos:
         sess = stripe.checkout.Session.retrieve(r.json()["session_id"])
         assert sess.total_details.amount_discount == 1950
         bad = buyer.post(f"{API}/checkout", json={"items": [{"product_id": PRODUCT2_ID, "quantity": 1}],
-                                                  "origin_url": BASE_URL, "promo_code": "NOPE_NOT_REAL"})
+                                                  "origin_url": BASE_URL, "postcode": "2000", "promo_code": "NOPE_NOT_REAL"})
         assert bad.status_code == 400
 
     def test_checkout_without_promo(self, buyer):
-        r = buyer.post(f"{API}/checkout", json={"items": [{"product_id": PRODUCT_ID, "quantity": 1}], "origin_url": BASE_URL})
+        r = buyer.post(f"{API}/checkout", json={"items": [{"product_id": PRODUCT_ID, "quantity": 1}], "origin_url": BASE_URL, "postcode": "2000"})
         assert r.status_code == 200 and "checkout.stripe.com" in r.json()["checkout_url"]
         o = mdb.orders.find_one({"id": r.json()["order_id"]})
         assert o["discount"] == 0 and o["promo_code"] is None and o["total"] == 28.95

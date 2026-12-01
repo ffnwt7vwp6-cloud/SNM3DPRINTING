@@ -103,7 +103,7 @@ class TestColourPhotos:
         assert red["image"] == "/api/files/x/red.png"
 
     def test_checkout_line_uses_colour_image(self, buyer, test_product):
-        r = buyer.post(f"{API}/checkout", json={"items": [{"product_id": test_product, "color": "Red", "quantity": 1}], "origin_url": BASE_URL})
+        r = buyer.post(f"{API}/checkout", json={"items": [{"product_id": test_product, "color": "Red", "quantity": 1}], "origin_url": BASE_URL, "postcode": "2000"})
         assert r.status_code == 200, r.text
         o = mdb.orders.find_one({"id": r.json()["order_id"]})
         assert o["items"][0]["image"] == "/api/files/x/red.png"

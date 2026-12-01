@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../componen
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import { Switch } from "../../components/ui/switch";
 
-const empty = { name: "", description: "", price: "", category: "home-decor", images: [], colors: [], stock: 10, featured: false, allow_custom_note: false, sold_out: false };
+const empty = { name: "", description: "", price: "", category: "home-decor", images: [], colors: [], stock: 10, featured: false, allow_custom_note: false, sold_out: false, print_days: 2, size: "" };
 const inputCls = "mt-2 h-11 w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 outline-none focus:border-[#00F0FF]/60";
 const Label = ({ children }) => <span className="font-mono text-xs uppercase tracking-[0.2em] text-white/40">{children}</span>;
 
@@ -122,8 +122,8 @@ export const ProductForm = ({ product, onClose, onSaved }) => {
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
-    const { name, description, price, category, images, colors, stock, featured, allow_custom_note, sold_out } = form;
-    const body = { name, description, price: parseFloat(price), category, images, colors, stock: parseInt(stock || 0, 10), featured, allow_custom_note, sold_out };
+    const { name, description, price, category, images, colors, stock, featured, allow_custom_note, sold_out, print_days, size } = form;
+    const body = { name, description, price: parseFloat(price), category, images, colors, stock: parseInt(stock || 0, 10), featured, allow_custom_note, sold_out, print_days: parseInt(print_days, 10) || 2, size: (size || "").trim() || null };
     try {
       if (isNew) await api.post("/admin/products", body); else await api.put(`/admin/products/${product.id}`, body);
       toast.success(isNew ? "Product added" : "Product updated");
@@ -154,6 +154,19 @@ export const ProductForm = ({ product, onClose, onSaved }) => {
               </Select>
             </div>
           </div>
+          <label className="block"><Label>Size in mm (width x depth x height)</Label>
+            <div className="mt-2 flex items-center gap-3">
+              <input value={form.size || ""} onChange={(e) => set("size")(e.target.value)} maxLength={40} placeholder="e.g. 22x22x12"
+                className="h-11 w-48 rounded-xl border border-white/10 bg-white/[0.03] px-4 font-mono outline-none focus:border-[#00F0FF]/60" data-testid="form-size-input" />
+              <span className="text-xs text-white/40">Shown on the product page in millimetres. Leave empty to hide.</span>
+            </div>
+          </label>
+          <label className="block"><Label>Print & dispatch time (business days)</Label>
+            <div className="mt-2 flex items-center gap-3">
+              <input type="number" min="1" max="30" value={form.print_days ?? 2} onChange={(e) => set("print_days")(e.target.value)} className="h-11 w-28 rounded-xl border border-white/10 bg-white/[0.03] px-4 outline-none focus:border-[#00F0FF]/60" data-testid="form-print-days-input" />
+              <span className="text-xs text-white/40">Shoppers see an estimated dispatch date on the product page. 2 = the standard 48h.</span>
+            </div>
+          </label>
           <ImageEditor images={form.images} setImages={set("images")} />
           <ColorEditor colors={form.colors} setColors={set("colors")} />
           <div className="flex flex-wrap gap-8">

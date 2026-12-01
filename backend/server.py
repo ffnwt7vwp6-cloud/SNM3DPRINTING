@@ -23,6 +23,7 @@ from reviews import reviews_router
 from quotes import quotes_router
 from promos import promos_router
 from wishlist import wishlist_router
+from shipping import shipping_router
 from emails import send_order_shipped
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -96,6 +97,8 @@ class ProductIn(BaseModel):
     featured: bool = False
     allow_custom_note: bool = False
     sold_out: bool = False
+    print_days: int = Field(2, ge=1, le=30)
+    size: Optional[str] = Field(None, max_length=40)
 
 
 class TermsIn(BaseModel):
@@ -257,6 +260,7 @@ app.include_router(reviews_router)
 app.include_router(quotes_router)
 app.include_router(promos_router)
 app.include_router(wishlist_router)
+app.include_router(shipping_router)
 
 app.add_middleware(
     CORSMiddleware, allow_credentials=True, allow_origin_regex=".*", allow_methods=["*"], allow_headers=["*"],

@@ -50,7 +50,7 @@ def _promo(admin, **kw):
 
 def _checkout(s, code, qty=1):
     return s.post(f"{API}/checkout", json={"items": [{"product_id": PRODUCT_ID, "quantity": qty}],
-                                           "origin_url": BASE_URL, "promo_code": code})
+                                           "origin_url": BASE_URL, "postcode": "2000", "promo_code": code})
 
 
 def _p(code):

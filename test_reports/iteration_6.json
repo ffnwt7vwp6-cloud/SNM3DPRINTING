@@ -1,0 +1,41 @@
+{
+  "summary": "Round 6 tested: shipping by postcode (Australia Post zones), cart postcode, checkout shipping, postcode mismatch, admin Shipping tab, and the print time badge with print_days. Backend: the new test_round6_shipping_printtime.py passed 37/37. It covers 22 zone spot checks, including ACT 2600/2618/0200 as Regional, 2880 as Regional (S2), 2648 as Regional (V2), 2890 as Metro, 2899 and 6798 as Islands, and 5760 and 7151 on the fallback rate. It also covers free shipping at 80 and above, 400 on bad postcodes, the checkout 400s, the Stripe shipping_rate display_name and amount (checked with the Stripe API), stored shipping/postcode/zone/total, free shipping over A$80, a promo combined with shipping, admin auth (401/403), PUT validation (422), quotes using the saved rates, and print_days default 2, update to 5 and 422 outside 1-30. Regression on rounds 1-5: 67/68 passed. Five older tests now send postcode '2000'. The one failure, test_settings_prefilled_owner, is expected while notify_email is overridden; test_single_real_owner_alert was skipped. Frontend: everything in the request works. 1) Cart: postcode input keeps digits only and caps at 4 (typing 'ab6x7251' gives '6725') and is saved to localStorage snm3d_postcode, which survives a reload. Zone and rate display, the Shipping line and the total with shipping are correct. Checkout is disabled and cart-postcode-note shows until a valid postcode is entered under A$80. Over A$80 it shows 'Free shipping - postcode optional', checkout is enabled, and a postcode shows 'zone · free'. A discount works alongside: -A$5, 3350 Regional A$12.95, total A$26.95, and Stripe shows 'Shipping to 3350 - Regional'. 2) Two real payments. In the first, I quoted 2000 and paid with a Broome WA 6725 address; the order shows shipping_mismatch {2000 to 6725, 9.95 vs 16.95, Remote, WA, NT & TAS}, and Admin Orders shows admin-order-shipping and admin-order-mismatch. In the second, I quoted 2000 and paid with a Redfern 2016 address; the postcode differs but the rate is the same, so there is no mismatch. 3) Admin Shipping: 4 zone rows with AusPost labels and zero-padded ranges (0200-0299, 0800-0999). Add, remove, fallback and save all persist and apply immediately to /api/shipping/quote. An invalid range shows the toast 'TEST_Zone: \"57x0\" is not a postcode or range'. 'Australia Post defaults' only applies after Save. The tester works. 4) Badge: 'Printed & dispatched by Fri, 4 Dec if you order today' (today is Wed 2 Dec in Sydney) with 'Print time 48h'. With print_days 5 it shows Wed, 9 Dec and '5 business days', and the stat row matches. The badge is hidden when the product is sold out. A node unit check of dispatchDate confirmed the weekend skip and the Sydney timezone rollover. 5) At 390px there is no horizontal overflow, and the postcode row fits even with the 'Remote, WA, NT & TAS · A$16.95' text. Terms and wishlist pages load.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/shipping/quote", "issue": "Non-existent postcodes such as 0000-0199 pass validation and get the fallback rate A$24.95. This is acceptable as a catch-all; just noting it."},
+      {"endpoint": "payments.py", "issue": "stripe.api_key has a hard-coded fallback 'sk_test_emergent' (existing code). The env-var rule says no default values."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Cart postcode change", "issue": "Changing a valid postcode to another valid one leaves the old quote in place during the 300ms debounce plus the request, and the checkout button stays enabled. A fast click can check out with the old postcode. Responses are also not cancelled, so an out-of-order response could overwrite a newer quote. Low risk, because the mismatch flag catches it after payment. Suggested fix: clear the quote when the postcode changes, or disable checkout while busy.", "affected_selectors": ["postcode-input", "stripe-checkout-button"]}
+    ],
+    "design_issues": [
+      {"screen": "Product page print-time-label", "issues": ["The label repeats itself: 'Print time 5 business days · business days, Sydney time'. Show '· Sydney time' when the label already says business days."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_round6_shipping_printtime.py", "/app/test_reports/pytest/pytest_results_iter6.xml", "/app/test_reports/pytest/regression_iter6.xml"],
+  "action_items": [
+    "Optional: clear the stale shipping quote or disable checkout while the postcode quote is loading (PostcodeField useShippingQuote)",
+    "Optional: remove the duplicated 'business days' text in print-time-label",
+    "Optional: consider AU public holidays (25/26 Dec, 1 Jan) in dispatchDate. It is December, and the badge will show dispatch on Christmas Day for orders placed on 23 Dec."
+  ],
+  "critical_code_review_comments": [
+    "PrintTimeBadge.dispatchDate skips only Sat and Sun. Public holidays are ignored, so Christmas and New Year dispatch dates will be wrong.",
+    "ShippingAdmin does not warn about overlapping ranges between zones (first match wins silently), and has no unsaved-changes indicator after 'Australia Post defaults'.",
+    "_postcode_mismatch catches ValueError, which is fine; actual_rate None is handled in the UI.",
+    "Stripe Checkout showed USD as the default currency choice (adaptive pricing) in the sandbox browser. This is existing behaviour, and the A$ option was available."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_round6_shipping_printtime.py (new)",
+    "/app/backend/tests/test_snm3d_api.py, test_round2_features.py, test_round3_features.py, test_round4_promo_enforcement.py, test_round5_terms_soldout.py (checkout calls now send postcode '2000')"
+  ],
+  "success_rate": {"backend": "100% (37/37 new; 67/68 regression, the 1 failure is expected because notify_email was overridden)", "frontend": "100%"},
+  "test_credentials": "admin@snm3dprinting.com / Admin@3D2026 (from /app/memory/test_credentials.md)",
+  "seed_data_creation": "None left behind. Cleaned up: the test user delivered+r6pay@resend.dev and its 4 orders and transactions (pending Stripe sessions expired), the promo TESTR6UI, db.settings id=shipping (deleted, so the built-in defaults apply, as before testing), Prism Phone Stand print_days removed and sold_out set back to false, stock reset to 25 on all products, notify_email restored to massimofasulo10@gmail.com.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Stripe frame selector: the frame whose URL contains 'habanero'. Field ids: #shippingAddress-nameInput, -addressLine1Input, -localityInput, -administrativeAreaInput (select, label 'Western Australia'), -postalCodeInput, then #payment-numberInput/expiryInput/cvcInput and get_by_role('button', name='Pay', exact=True). Run pytest -n 0 with REACT_APP_BACKEND_URL exported. The cart promo input is promo-code-input; a generic '*code*' placeholder selector also matches postcode-input."
+}
