@@ -6,6 +6,8 @@ import { api, imgUrl, money } from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { Reviews } from "../components/Reviews";
 import { Stars } from "../components/Stars";
+import { WishlistButton } from "../components/WishlistButton";
+import { availableColors, isSoldOut } from "../lib/product";
 
 export default function ProductPage() {
   const { id } = useParams();
@@ -20,7 +22,7 @@ export default function ProductPage() {
   useEffect(() => {
     let live = true;
     api.get(`/products/${id}`)
-      .then(({ data }) => { if (live) { setP(data); setColor(data.colors?.[0] || null); setMain(data.colors?.[0]?.image || data.images?.[0]); } })
+      .then(({ data }) => { if (live) { const first = availableColors(data)[0] || data.colors?.[0] || null; setP(data); setColor(first); setMain(first?.image || data.images?.[0]); } })
       .catch(() => live && setErr(true));
     return () => { live = false; };
   }, [id]);
@@ -28,6 +30,9 @@ export default function ProductPage() {
   if (err) return <p className="py-32 text-center text-white/50" data-testid="product-not-found">Product not found. <Link to="/shop" className="text-[#00F0FF]">Back to shop</Link></p>;
   if (!p) return <div className="grid h-[60vh] place-items-center"><Loader2 className="h-6 w-6 animate-spin text-[#00F0FF]" /></div>;
 
+  const soldOut = isSoldOut(p);
+  const colorOut = !!color?.sold_out;
+  const buttonLabel = soldOut ? "Sold out" : colorOut ? "Colour sold out" : "Add to cart";
   const addToCart = () => {
     add(p, color, qty, note.trim());
     toast.success(`${p.name}${color ? ` in ${color.name}` : ""} added`);
@@ -69,13 +74,14 @@ export default function ProductPage() {
             <p className="mt-6 leading-relaxed text-white/60" data-testid="product-description">{p.description}</p>
             {p.colors?.length > 0 && (
               <div className="mt-8">
-                <p className="font-mono text-xs uppercase tracking-[0.2em] text-white/40">Colour — <span className="text-white" data-testid="selected-color-name">{color?.name}</span></p>
+                <p className="font-mono text-xs uppercase tracking-[0.2em] text-white/40">Colour — <span className="text-white" data-testid="selected-color-name">{color?.name}</span>{colorOut && <span className="ml-2 text-[#FF3366]" data-testid="selected-color-sold-out">· Sold out</span>}</p>
                 <div className="mt-3 flex flex-wrap gap-3">
                   {p.colors.map((c) => (
-                    <button key={c.name} onClick={() => { setColor(c); if (c.image) setMain(c.image); }} title={c.name} aria-label={c.name}
+                    <button key={c.name} onClick={() => { setColor(c); if (c.image) setMain(c.image); }} title={c.sold_out ? `${c.name} (sold out)` : c.name}
+                      aria-label={c.sold_out ? `${c.name}, sold out` : c.name} data-sold-out={!!c.sold_out}
                       data-testid={`color-swatch-${c.name.toLowerCase().replace(/\s+/g, "-")}`}
-                      className={`swatch ${color?.name === c.name ? "swatch-active" : ""}`} style={{ background: c.hex }}>
-                      {color?.name === c.name && <Check className="h-4 w-4" style={{ color: parseInt(c.hex.slice(1), 16) > 0x888888 ? "#000" : "#fff" }} />}
+                      className={`swatch relative ${color?.name === c.name ? "swatch-active" : ""} ${c.sold_out ? "swatch-sold-out" : ""}`} style={{ background: c.hex }}>
+                      {color?.name === c.name && !c.sold_out && <Check className="h-4 w-4" style={{ color: parseInt(c.hex.slice(1), 16) > 0x888888 ? "#000" : "#fff" }} />}
                     </button>
                   ))}
                 </div>
@@ -94,9 +100,10 @@ export default function ProductPage() {
                 <span className="w-8 text-center font-mono" data-testid="qty-value">{qty}</span>
                 <button onClick={() => setQty(Math.min(Math.max(p.stock, 1), qty + 1))} className="grid h-12 w-12 place-items-center hover:text-[#00F0FF]" data-testid="qty-increase"><Plus className="h-4 w-4" /></button>
               </div>
-              <button onClick={addToCart} disabled={p.stock <= 0} className="btn-primary flex-1" data-testid={`add-to-cart-button-${p.id}`}>
-                <ShoppingBag className="h-4 w-4" /> {p.stock <= 0 ? "Sold out" : "Add to cart"}
+              <button onClick={addToCart} disabled={soldOut || colorOut} className="btn-primary flex-1" data-testid={`add-to-cart-button-${p.id}`}>
+                <ShoppingBag className="h-4 w-4" /> {buttonLabel}
               </button>
+              <WishlistButton product={p} size="h-5 w-5" className="h-12 w-12 shrink-0 border border-white/10" testid="product-wishlist-button" />
             </div>
             <div className="mt-10 grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-white/[0.06] bg-white/[0.06] text-center">
               {[["0.2mm", "Layer height"], ["PLA+/PETG", "Material"], ["48h", "Dispatch"]].map(([k, v]) => (

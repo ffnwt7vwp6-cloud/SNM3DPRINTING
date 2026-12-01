@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import FastAPI, APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel
 from starlette.middleware.cors import CORSMiddleware
 
@@ -16,10 +16,13 @@ from db import db, client
 from auth import auth_router, get_current_user, require_admin, seed_admin
 from payments import payments_router
 from seed import seed_products
+from terms_default import DEFAULT_TERMS
 from storage import init_storage
 from uploads import uploads_router
 from reviews import reviews_router
 from quotes import quotes_router
+from promos import promos_router
+from wishlist import wishlist_router
 from emails import send_order_shipped
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -55,6 +58,9 @@ INDEXES: dict[str, list[IndexModel]] = {
     "quotes": [IndexModel([("id", ASCENDING)], name="id", unique=True),
                IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="user_created"),
                IndexModel([("created_at", DESCENDING)], name="created_desc")],
+    "promo_codes": [IndexModel([("code", ASCENDING)], name="code", unique=True)],
+    "promo_locks": [IndexModel([("key", ASCENDING)], name="key", unique=True),
+                    IndexModel([("created_at", ASCENDING)], name="created_ttl", expireAfterSeconds=120)],
     "files": [IndexModel([("storage_path", ASCENDING)], name="storage_path")],
 }
 
@@ -76,6 +82,7 @@ class Color(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     hex: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
     image: Optional[str] = None
+    sold_out: bool = False
 
 
 class ProductIn(BaseModel):
@@ -88,10 +95,21 @@ class ProductIn(BaseModel):
     stock: int = Field(0, ge=0)
     featured: bool = False
     allow_custom_note: bool = False
+    sold_out: bool = False
+
+
+class TermsIn(BaseModel):
+    text: str = Field(min_length=20, max_length=50000)
 
 
 class OrderStatusIn(BaseModel):
-    status: str
+    status: Optional[str] = None
+    tracking_number: Optional[str] = Field(None, max_length=80)
+    carrier: Optional[str] = Field(None, max_length=60)
+
+
+class SettingsIn(BaseModel):
+    notify_email: Optional[EmailStr] = None
 
 
 @api.get("/")
@@ -176,14 +194,42 @@ async def admin_orders(status: Optional[str] = None, _: dict = Depends(require_a
 
 @api.patch("/admin/orders/{order_id}")
 async def update_order(order_id: str, body: OrderStatusIn, _: dict = Depends(require_admin)):
-    if body.status not in ORDER_STATUSES:
+    if body.status is not None and body.status not in ORDER_STATUSES:
         raise HTTPException(400, "Invalid status")
-    res = await db.orders.update_one({"id": order_id}, {"$set": {"status": body.status, "updated_at": datetime.now(timezone.utc).isoformat()}})
+    now = datetime.now(timezone.utc).isoformat()
+    update = {k: v.strip() if isinstance(v, str) else v for k, v in body.model_dump(exclude_none=True).items()}
+    if body.status:
+        update[f"status_history.{body.status}"] = now
+    res = await db.orders.update_one({"id": order_id}, {"$set": {**update, "updated_at": now}})
     if not res.matched_count:
         raise HTTPException(404, "Order not found")
     if body.status == "shipped":
         asyncio.create_task(send_order_shipped(order_id))
     return await db.orders.find_one({"id": order_id}, {"_id": 0})
+
+
+@api.get("/admin/settings")
+async def get_settings(_: dict = Depends(require_admin)):
+    return await db.settings.find_one({"id": "store"}, {"_id": 0}) or {"id": "store", "notify_email": None}
+
+
+@api.put("/admin/settings")
+async def put_settings(body: SettingsIn, _: dict = Depends(require_admin)):
+    await db.settings.update_one({"id": "store"}, {"$set": {"notify_email": body.notify_email}}, upsert=True)
+    return await db.settings.find_one({"id": "store"}, {"_id": 0})
+
+
+@api.get("/terms")
+async def get_terms():
+    doc = await db.settings.find_one({"id": "store"}, {"_id": 0, "terms_text": 1, "terms_updated_at": 1}) or {}
+    return {"text": doc.get("terms_text") or DEFAULT_TERMS, "updated_at": doc.get("terms_updated_at")}
+
+
+@api.put("/admin/terms")
+async def put_terms(body: TermsIn, _: dict = Depends(require_admin)):
+    now = datetime.now(timezone.utc).isoformat()
+    await db.settings.update_one({"id": "store"}, {"$set": {"terms_text": body.text.strip(), "terms_updated_at": now}}, upsert=True)
+    return {"text": body.text.strip(), "updated_at": now}
 
 
 @api.get("/admin/stats")
@@ -209,6 +255,8 @@ app.include_router(payments_router)
 app.include_router(uploads_router)
 app.include_router(reviews_router)
 app.include_router(quotes_router)
+app.include_router(promos_router)
+app.include_router(wishlist_router)
 
 app.add_middleware(
     CORSMiddleware, allow_credentials=True, allow_origin_regex=".*", allow_methods=["*"], allow_headers=["*"],
@@ -219,6 +267,8 @@ app.add_middleware(
 async def startup():
     app.state.index_task = asyncio.create_task(ensure_indexes())
     await seed_admin()
+    await db.promo_codes.update_many({"claimed": {"$exists": False}}, [{"$set": {"claimed": "$uses"}}])
+    await db.settings.update_one({"id": "store"}, {"$setOnInsert": {"notify_email": os.environ["OWNER_EMAIL"]}}, upsert=True)
     await seed_products()
     try:
         await asyncio.to_thread(init_storage)

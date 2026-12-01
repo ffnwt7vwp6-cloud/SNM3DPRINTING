@@ -32,3 +32,20 @@ User: "yeah add that pls also change the layer height to 0.2mm"
 - Product reviews: buyers leave star ratings and photos of their prints.
 - Custom quote requests: customers upload their own design and ask for a price; admin sees requests and can reply with a quote.
 - Homepage stat: change "0.12mm layer precision" to 0.2mm.
+
+## Round 3
+User: "yes please" (to all four suggestions):
+- Quote alerts: email the owner whenever a customer sends a new custom quote request. (Owner email pending from user.)
+- Discount codes: owner creates promo codes in admin so customers save on orders (e.g. first print order).
+- Order tracking: customers see a progress bar from printing to shipped to delivered.
+- Wishlist: shoppers save favourite prints to a wishlist and come back later.
+
+## Round 4
+User: "please add Term and conditions added to page-Age warning 6plus
+Apple Pay
+Aus only shipping
+Sold out features for colours and products"
+- Terms and conditions page: builder drafts standard Australian store terms; owner can edit the text. The 6+ age warning shows only on the Terms page.
+- Apple Pay at checkout (via Stripe).
+- Shipping to Australia only.
+- Sold out: owner can mark whole products and individual colours as sold out; shoppers can't buy them.

@@ -50,6 +50,50 @@ See /app/memory/product/requirements.md. It describes a modern, sleek e-commerce
   - Paying a quote creates an order and marks the quote as paid. Older checkout sessions for the same quote are expired.
 - **Layer height:** the homepage and product pages now show 0.2mm.
 
+## Implemented: Round 3 (2026-11-30)
+- **Quote alerts:** the owner gets an email for each new quote request. The address is stored in db.settings (id=store), seeded from OWNER_EMAIL (massimofasulo10@gmail.com) and editable in Admin > Quotes.
+- **Discount codes:** % or A$ off, with optional minimum spend, usage limit, expiry and first-order-only.
+  - Managed in Admin > Discounts; shoppers apply them in the cart.
+  - Checkout applies the discount as a one-off Stripe coupon.
+- **Order tracking:**
+  - Customers see a progress bar (Paid, Printing, Shipped, Delivered) with dates from status_history.
+  - The admin can add a carrier and tracking number, which appear in the account and in the shipped email.
+- **Wishlist:** guests' saves are kept in localStorage, and logged-in users' saves are stored on users.wishlist. Guest items merge into the account on login.
+
+## Fixes: Round 4 (2026-12-01)
+- **Discount limits enforced:**
+  - Starting checkout reserves one use of the code (promo_codes.claimed, atomic and capped at max_uses).
+  - Each shopper has one open checkout per code. A new one expires the old Stripe session and gives its use back, and a per-user lock (promo_locks, TTL) stops parallel duplicates.
+  - Checkouts using a code expire after 30 minutes. Stale ones are released on the next checkout, and webhook or status-poll expiry releases each use exactly once.
+  - When a shopper pays any order, their other open first-order checkouts are expired.
+  - A shopper who holds a reservation can re-apply their own code.
+  - The admin list shows uses that are reserved in open checkouts.
+- **Cart rechecks the code** whenever the total changes; it is removed with the reason if it no longer applies. The code also clears when the cart empties or the user logs out.
+- **Wishlist errors** now show a toast. The admin on/off switch is cyan with an On/Off label.
+- **Layout:** the header fits with no overlap or overflow from 320px to 1920px; at lg the search box becomes an icon, and below sm the account link moves into the menu. The admin dashboard has no sideways scroll on mobile.
+- **Checkout errors:** a Stripe InvalidRequestError at checkout now returns a 400 with a message instead of a 500.
+- Free shipping is still based on the total before the discount (owner's choice).
+
+## Implemented: Round 5 (2026-12-01): terms, age warning, Apple Pay, Australia-only shipping, sold out
+- **Terms & Conditions page (/terms):**
+  - Draft Australian store terms covering ACL guarantees, returns, shipping, payments, discount codes, quotes, sold-out items and privacy. The default text is in backend/terms_default.py.
+  - The owner edits and previews it in Admin > Terms (stored in db.settings terms_text and terms_updated_at). GET /api/terms is public; PUT /api/admin/terms is admin only.
+  - Linked from the footer and the cart.
+  - **Owner must still replace** the [Your business name] / ABN / [Your contact email] placeholders.
+- **6+ age warning:** shown only on the Terms page, as a yellow box at the top.
+- **Apple Pay:** Stripe Checkout uses dynamic payment methods with no payment_method_types restriction. The account's payment method configuration has apple_pay on, so it shows on Apple devices; testing saw the button. Klarna, Zip and Link also show.
+- **Australia-only shipping:** Stripe shipping_address_collection.allowed_countries is ["AU"]. The footer and cart notes say so.
+- **Sold out:**
+  - The owner marks a whole product (sold_out) or single colours (colors[].sold_out) in the product editor. A product counts as sold out when sold_out is set, stock is 0, or every colour is sold out.
+  - Shoppers see a badge on the product, and sold-out swatches are crossed out. Add to cart is disabled, with the label "Sold out" or "Colour sold out".
+  - The default colour and quick add use the first available colour.
+  - The cart drawer re-checks items against the catalogue, flags sold-out or unavailable items, and blocks checkout until they are removed.
+- **Checkout messages:**
+  - A product that is sold out or has zero stock returns "X is sold out".
+  - A colour name that no longer exists returns 400 "X is no longer available in Y - please pick another colour" instead of silently switching colour.
+  - Re-tested 2026-12-01: zero stock → 400 "Prism Phone Stand is sold out"; unknown colour "Neon Pink" → 400 with that message; a valid colour still creates a session.
+- **Store state after testing:** all products are in stock (25), no product or colour is marked sold out, the default terms are in place, and there are no pending orders.
+
 ## Backlog
 - **P1:**
   - Email order confirmations (Resend). Done in Round 2.

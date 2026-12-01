@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from auth import get_current_user, require_admin
 from db import db
-from emails import send_quote_ready
+from emails import send_quote_ready, send_quote_alert
 from payments import create_checkout, expire_open_sessions
 
 quotes_router = APIRouter(prefix="/api")
@@ -54,6 +54,7 @@ async def create_quote(body: QuoteIn, user: dict = Depends(get_current_user)):
         "app_url": body.origin_url, "created_at": _now(), "updated_at": _now(),
     }
     await db.quotes.insert_one(dict(doc))
+    asyncio.create_task(send_quote_alert(doc))
     return doc
 
 

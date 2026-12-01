@@ -1,0 +1,35 @@
+{
+  "summary": "Round 5 tested: Terms & conditions (public page and admin editor), 6+ age warning shown only on /terms, Apple Pay (no payment method restriction), Australia-only shipping, and sold-out products and colours (admin and shopper), plus regression. Backend: the new test_round5_terms_soldout.py passed 11/11. Regression on rounds 1-4 passed 56/57. The one failure is test_settings_prefilled_owner, which is expected while notify_email is overridden; test_single_real_owner_alert was skipped. Frontend: every feature in the request works. 1) /terms shows the age warning and 13 '## ' headings, including ACL, Australia only, Apple Pay, sold out and [bracketed] placeholders. 2) No age warning on home, shop, the toys category, product pages (dragon and phone stand), cart drawer, /checkout, /cart or /wishlist. 3) Footer and cart links go to /terms, and the cart drawer closes. 4) No horizontal overflow at 320 or 390. 5) Admin Terms tab: Save is disabled until text changes and when text is under 20 characters; the unsaved note, preview and save all work, and /terms then shows 'Last updated'. 6) Product form colour toggle and whole-product switch persist; the admin row shows '(N sold out)' and the admin-sold-out badge. 7) Product page: the default colour is the first available one. A sold-out swatch has data-sold-out=true, opacity 0.45 and a rotated ::after strike; clicking it shows selected-color-sold-out and a disabled 'Colour sold out' button. 8) Card quick add used the first available colour (Stealth Black). 9) A product with sold_out true, stock 0, or all colours sold out shows the card badge, the quick add is disabled or hidden, and the product page shows a disabled 'Sold out' button. 10) Items already in the cart that later sold out were refused at checkout with toasts 'Cable Clip & Wall Mount Kit in Stealth Black is sold out - please pick another colour' and 'Cable Clip & Wall Mount Kit is sold out'. 11) Stripe session: allowed_countries == ['AU'] and payment_method_types includes card. The PMC apple_pay display_preference is on, and the Stripe page even shows an Apple Pay button. The country select is disabled with only the AU option. 12) One real test payment with a Sydney NSW 2000 address reached /payment/success; the order was paid and shipping_address.country is AU.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/checkout", "issue": "In _build_items the stock check runs before the sold_out check. A product with stock 0 returns 'Only 0 of X left in stock' instead of 'X is sold out' (the frontend calls it 'Sold out')."},
+      {"endpoint": "/api/checkout", "issue": "An unknown colour name falls back silently to the first available colour. The order can then be in a different colour than the shopper's cart shows. Consider returning 400 instead."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Terms page at 320px", "issues": ["The H1 breaks mid-word as 'CONDITIO / NS' (break-words). Use a smaller font size below 360px or hyphens:auto."]},
+      {"screen": "Cart drawer", "issues": ["Items that have sold out are not flagged in the drawer. The shopper only finds out from the toast at checkout. Optional: mark them in the drawer."]},
+      {"screen": "Stripe checkout (info)", "issues": ["Stripe Adaptive Pricing pre-selects USD for non-AU browsers (an A$/US$ switch is shown). This is Stripe account behaviour, not app code."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_round5_terms_soldout.py", "/app/test_reports/pytest/pytest_results_iter5.xml"],
+  "action_items": [
+    "Optional: return 'X is sold out' when stock is 0 (move the sold-out checks before the stock check, or special-case stock 0)",
+    "Optional: return 400 for an unknown colour name in checkout",
+    "Optional: fix the mid-word break of the Terms H1 at 320px"
+  ],
+  "critical_code_review_comments": [
+    "payments.py _build_items: the order of the stock and sold-out checks produces an inconsistent message for stock 0",
+    "The cart does not re-validate sold-out state before checkout (the backend refuses it correctly)"
+  ],
+  "updated_files": ["/app/backend/tests/test_round5_terms_soldout.py"],
+  "success_rate": {"backend": "100% (11/11 new; 56/57 regression, 1 expected)", "frontend": "100%"},
+  "seed_data_creation": "None kept. TEST_R5 products, users and orders (including one paid test order) were deleted. Terms were restored to the default by unsetting terms_text and terms_updated_at. Every product has sold_out false and colours sold_out false (the field is now stored explicitly as false on all seeded products), and stock is 25 (Prism Phone Stand reset after the paid order). notify_email was restored to massimofasulo10@gmail.com.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: export REACT_APP_BACKEND_URL=...; pytest tests/test_round5_terms_soldout.py -n 0. It creates TEST_R5 products and a customer and restores terms itself. For a real payment: register via page.request, POST /api/checkout, goto checkout_url, fill the habanero frame (#shippingAddress-*, select administrativeAreaInput NSW, #payment-numberInput/expiryInput/cvcInput), then click get_by_role('button', name='Pay', exact=True). The hosted-payment-submit-button testid no longer exists. The country select is disabled (AU only). Remember to reset stock to 25 after a paid order. The Cable Clip product (f850eade) was used for the sold-out UI tests. The cart button selector 'header [data-testid*=cart]' works."
+}

@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../componen
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import { Switch } from "../../components/ui/switch";
 
-const empty = { name: "", description: "", price: "", category: "home-decor", images: [], colors: [], stock: 10, featured: false, allow_custom_note: false };
+const empty = { name: "", description: "", price: "", category: "home-decor", images: [], colors: [], stock: 10, featured: false, allow_custom_note: false, sold_out: false };
 const inputCls = "mt-2 h-11 w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 outline-none focus:border-[#00F0FF]/60";
 const Label = ({ children }) => <span className="font-mono text-xs uppercase tracking-[0.2em] text-white/40">{children}</span>;
 
@@ -40,10 +40,10 @@ const ColorEditor = ({ colors, setColors }) => {
   return (
     <div>
       <Label>Colour options</Label>
-      <p className="mt-1 text-xs text-white/40">Add a photo to a colour and shoppers see it when they pick that colour.</p>
+      <p className="mt-1 text-xs text-white/40">Add a photo to a colour and shoppers see it when they pick that colour. Tap "In stock" to mark a single colour sold out.</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {colors.map((c, i) => (
-          <span key={i} className="flex items-center gap-2 rounded-full border border-white/10 py-1 pl-1 pr-2 text-xs" data-testid={`form-color-${i}`}>
+          <span key={i} className={`flex items-center gap-2 rounded-full border py-1 pl-1 pr-2 text-xs ${c.sold_out ? "border-[#FF3366]/40 bg-[#FF3366]/5" : "border-white/10"}`} data-testid={`form-color-${i}`}>
             {c.image ? <img src={imgUrl(c.image)} alt="" className="h-6 w-6 rounded-full object-cover ring-2" style={{ "--tw-ring-color": c.hex }} />
               : <span className="h-5 w-5 rounded-full" style={{ background: c.hex }} />}
             {c.name}
@@ -51,6 +51,11 @@ const ColorEditor = ({ colors, setColors }) => {
               {uploadingIdx === i ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}
             </button>
             {c.image && <button type="button" onClick={() => setColors(colors.map((x, j) => (j === i ? { ...x, image: null } : x)))} className="text-[10px] text-white/40 hover:text-white" data-testid={`form-color-photo-remove-${i}`}>no photo</button>}
+            <button type="button" onClick={() => setColors(colors.map((x, j) => (j === i ? { ...x, sold_out: !x.sold_out } : x)))}
+              className={`rounded-full px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${c.sold_out ? "bg-[#FF3366] text-white" : "bg-white/10 text-white/60 hover:text-white"}`}
+              title={c.sold_out ? "Click to mark back in stock" : "Click to mark this colour sold out"} data-testid={`form-color-sold-out-${i}`}>
+              {c.sold_out ? "Sold out" : "In stock"}
+            </button>
             <button type="button" onClick={() => setColors(colors.filter((_, j) => j !== i))} data-testid={`form-remove-color-${i}`}><X className="h-3 w-3" /></button>
           </span>
         ))}
@@ -117,8 +122,8 @@ export const ProductForm = ({ product, onClose, onSaved }) => {
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
-    const { name, description, price, category, images, colors, stock, featured, allow_custom_note } = form;
-    const body = { name, description, price: parseFloat(price), category, images, colors, stock: parseInt(stock || 0, 10), featured, allow_custom_note };
+    const { name, description, price, category, images, colors, stock, featured, allow_custom_note, sold_out } = form;
+    const body = { name, description, price: parseFloat(price), category, images, colors, stock: parseInt(stock || 0, 10), featured, allow_custom_note, sold_out };
     try {
       if (isNew) await api.post("/admin/products", body); else await api.put(`/admin/products/${product.id}`, body);
       toast.success(isNew ? "Product added" : "Product updated");
@@ -154,6 +159,7 @@ export const ProductForm = ({ product, onClose, onSaved }) => {
           <div className="flex flex-wrap gap-8">
             <label className="flex items-center gap-3 text-sm"><Switch checked={form.featured} onCheckedChange={set("featured")} data-testid="form-featured-switch" /> Featured on homepage</label>
             <label className="flex items-center gap-3 text-sm"><Switch checked={form.allow_custom_note} onCheckedChange={set("allow_custom_note")} data-testid="form-custom-note-switch" /> Allow personalisation note</label>
+            <label className={`flex items-center gap-3 text-sm ${form.sold_out ? "text-[#FF3366]" : ""}`}><Switch checked={form.sold_out} onCheckedChange={set("sold_out")} data-testid="form-sold-out-switch" /> Mark whole product sold out</label>
           </div>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={onClose} className="btn-ghost" data-testid="form-cancel-button">Cancel</button>

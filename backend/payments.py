@@ -6,12 +6,15 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 import stripe
+from pymongo.errors import DuplicateKeyError
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from auth import get_current_user
 from db import db
 from emails import send_order_confirmation
+from datetime import timedelta
+from promos import resolve_promo, stripe_coupon, claim_promo, release_promo
 
 stripe.api_key = os.environ.get("STRIPE_SECRET_KEY") or "sk_test_emergent"
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
@@ -19,6 +22,7 @@ CURRENCY = "aud"
 FREE_SHIPPING_OVER = 80.0
 SHIPPING_FEE = 9.95
 TAX_MODE = "calc_only"
+PROMO_SESSION_MINUTES = 30
 logger = logging.getLogger(__name__)
 
 payments_router = APIRouter()
@@ -34,6 +38,7 @@ class CartItemIn(BaseModel):
 class CheckoutIn(BaseModel):
     items: List[CartItemIn] = Field(min_length=1)
     origin_url: str
+    promo_code: Optional[str] = Field(None, max_length=30)
 
 
 async def _build_items(items: List[CartItemIn]):
@@ -42,10 +47,20 @@ async def _build_items(items: List[CartItemIn]):
         p = await db.products.find_one({"id": it.product_id}, {"_id": 0})
         if not p:
             raise HTTPException(400, "A product in your cart is no longer available")
+        if p.get("sold_out") or p.get("stock", 0) <= 0:
+            raise HTTPException(400, f"{p['name']} is sold out")
+        colors = p.get("colors", [])
+        available = [c for c in colors if not c.get("sold_out")]
+        if colors and not available:
+            raise HTTPException(400, f"{p['name']} is sold out")
+        chosen = next((c for c in colors if c["name"] == it.color), None)
+        if it.color and colors and not chosen:
+            raise HTTPException(400, f"{p['name']} is no longer available in {it.color} - please pick another colour")
+        chosen = chosen or (available[0] if available else None)
+        if chosen and chosen.get("sold_out"):
+            raise HTTPException(400, f"{p['name']} in {chosen['name']} is sold out - please pick another colour")
         if it.quantity > p.get("stock", 0):
             raise HTTPException(400, f"Only {max(p.get('stock', 0), 0)} of {p['name']} left in stock")
-        colors = p.get("colors", [])
-        chosen = next((c for c in colors if c["name"] == it.color), colors[0] if colors else None)
         lines.append({
             "product_id": p["id"], "name": p["name"], "price": float(p["price"]), "quantity": it.quantity,
             "color": chosen["name"] if chosen else None, "note": it.note if p.get("allow_custom_note") else None,
@@ -66,12 +81,35 @@ def _create_session(kwargs):
 @payments_router.post("/api/checkout")
 async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user)):
     lines = await _build_items(body.items)
-    return await create_checkout(user, lines, body.origin_url)
+    if not (body.promo_code and body.promo_code.strip()):
+        return await create_checkout(user, lines, body.origin_url)
+    code = body.promo_code.strip().upper()
+    subtotal = round(sum(line["price"] * line["quantity"] for line in lines), 2)
+    stale = (datetime.now(timezone.utc) - timedelta(minutes=PROMO_SESSION_MINUTES + 1)).isoformat()
+    await expire_sessions({"promo_code": code, "created_at": {"$lt": stale}})
+    promo = await resolve_promo(code, user, subtotal)
+    lock = f"{user['user_id']}:{code}"
+    try:
+        await db.promo_locks.insert_one({"key": lock, "created_at": datetime.now(timezone.utc)})
+    except DuplicateKeyError:
+        raise HTTPException(409, "Your checkout is already being prepared - please wait a moment")
+    try:
+        # One open checkout per shopper per code: replace the previous one and give its use back
+        await expire_sessions({"promo_code": code, "user_id": user["user_id"]})
+        await claim_promo(code)
+        try:
+            return await create_checkout(user, lines, body.origin_url, promo=promo)
+        except Exception:
+            await release_promo(code)
+            raise
+    finally:
+        await db.promo_locks.delete_one({"key": lock})
 
 
-async def create_checkout(user: dict, lines: list, origin_url: str, extra: Optional[dict] = None, free_shipping: bool = False):
+async def create_checkout(user: dict, lines: list, origin_url: str, extra: Optional[dict] = None, free_shipping: bool = False, promo=None):
     subtotal = round(sum(line["price"] * line["quantity"] for line in lines), 2)
     shipping = 0.0 if free_shipping or subtotal >= FREE_SHIPPING_OVER else SHIPPING_FEE
+    discount = promo[1] if promo else 0.0
     order_id = str(uuid.uuid4())
     line_items = [{
         "quantity": line["quantity"],
@@ -91,37 +129,64 @@ async def create_checkout(user: dict, lines: list, origin_url: str, extra: Optio
         success_url=f"{origin_url}/payment/success?session_id={{CHECKOUT_SESSION_ID}}",
         cancel_url=f"{origin_url}/payment/cancel",
         billing_address_collection="required",
-        shipping_address_collection={"allowed_countries": ["AU", "NZ", "US", "GB", "CA"]},
+        shipping_address_collection={"allowed_countries": ["AU"]},
         shipping_options=[{"shipping_rate_data": {
             "type": "fixed_amount", "display_name": "Free shipping" if shipping == 0 else "Standard shipping",
             "fixed_amount": {"amount": int(round(shipping * 100)), "currency": CURRENCY}, "tax_behavior": "exclusive",
         }}],
         metadata={"user_id": user["user_id"], "order_id": order_id},
     )
-    session = _create_session(kwargs)
+    if promo:
+        kwargs["expires_at"] = int((datetime.now(timezone.utc) + timedelta(minutes=PROMO_SESSION_MINUTES)).timestamp())
+    if discount > 0:
+        kwargs["discounts"] = [{"coupon": stripe_coupon(promo[0], discount)}]
+    try:
+        session = _create_session(kwargs)
+    except stripe.error.InvalidRequestError as e:
+        logger.warning("Checkout session rejected: %s", e.user_message)
+        raise HTTPException(400, "We couldn't start checkout. Please refresh the page and try again.")
     now = datetime.now(timezone.utc).isoformat()
     await db.orders.insert_one({
         "id": order_id, "user_id": user["user_id"], "email": user["email"], "name": user.get("name"),
-        "items": lines, "subtotal": subtotal, "shipping": shipping, "total": round(subtotal + shipping, 2),
+        "items": lines, "subtotal": subtotal, "shipping": shipping, "discount": discount,
+        "promo_code": promo[0]["code"] if promo else None,
+        "promo_first_order": bool(promo and promo[0].get("first_order_only")), "total": round(subtotal - discount + shipping, 2),
         "currency": CURRENCY, "status": "pending_payment", "payment_status": "pending",
         "session_id": session.id, "app_url": origin_url, "created_at": now, "updated_at": now, **(extra or {}),
     })
     await db.payment_transactions.insert_one({
         "session_id": session.id, "user_id": user["user_id"], "order_id": order_id,
-        "amount": round(subtotal + shipping, 2), "currency": CURRENCY, "status": "initiated",
+        "amount": round(subtotal - discount + shipping, 2), "currency": CURRENCY, "status": "initiated",
         "payment_status": "pending", "created_at": now, "updated_at": now,
     })
     return {"checkout_url": session.url, "session_id": session.id, "order_id": order_id}
 
 
-async def expire_open_sessions(quote_id: str):
-    async for o in db.orders.find({"quote_id": quote_id, "status": "pending_payment"}, {"_id": 0, "session_id": 1}):
+async def close_order(session_id: str, state: str = "expired"):
+    order = await db.orders.find_one_and_update(
+        {"session_id": session_id, "payment_status": {"$ne": "paid"}, "promo_released": {"$ne": True}},
+        {"$set": {"status": state, "payment_status": state, "promo_released": True}}, projection={"_id": 0, "promo_code": 1},
+    )
+    await db.payment_transactions.update_one({"session_id": session_id, "payment_status": {"$ne": "paid"}}, {"$set": {"status": state, "payment_status": state}})
+    if order and order.get("promo_code"):
+        await release_promo(order["promo_code"])
+
+
+async def expire_sessions(query: dict):
+    async for o in db.orders.find({**query, "status": "pending_payment"}, {"_id": 0, "session_id": 1}):
         try:
             stripe.checkout.Session.expire(o["session_id"])
         except stripe.error.StripeError:
-            pass
-        await db.orders.update_one({"session_id": o["session_id"], "payment_status": {"$ne": "paid"}}, {"$set": {"status": "expired", "payment_status": "expired"}})
-        await db.payment_transactions.update_one({"session_id": o["session_id"], "payment_status": {"$ne": "paid"}}, {"$set": {"status": "expired", "payment_status": "expired"}})
+            try:
+                if stripe.checkout.Session.retrieve(o["session_id"]).status == "complete":
+                    continue
+            except stripe.error.StripeError:
+                pass
+        await close_order(o["session_id"])
+
+
+async def expire_open_sessions(quote_id: str):
+    await expire_sessions({"quote_id": quote_id})
 
 
 async def _mark_paid(session_id: str, s: dict):
@@ -136,13 +201,19 @@ async def _mark_paid(session_id: str, s: dict):
         shipping = (s.get("collected_information") or {}).get("shipping_details") or s.get("shipping_details") or {}
         address = shipping.get("address") or details.get("address")
         await db.orders.update_one({"session_id": session_id}, {"$set": {
-            "status": "paid", "payment_status": "paid", "amount_paid": (s.get("amount_total") or 0) / 100,
+            "status": "paid", "payment_status": "paid", "amount_paid": (s.get("amount_total") or 0) / 100, "status_history.paid": now,
             "shipping_address": dict(address) if address else None, "updated_at": now,
         }})
-        order = await db.orders.find_one({"session_id": session_id}, {"_id": 0, "id": 1, "items": 1, "quote_id": 1})
+        order = await db.orders.find_one({"session_id": session_id}, {"_id": 0, "id": 1, "user_id": 1, "items": 1, "quote_id": 1, "promo_code": 1, "promo_released": 1})
         for line in (order or {}).get("items", []):
             if line.get("product_id"):
                 await db.products.update_one({"id": line["product_id"]}, [{"$set": {"stock": {"$max": [0, {"$subtract": ["$stock", line["quantity"]]}]}}}])
+        if order and order.get("promo_code"):
+            inc = {"uses": 1, "claimed": 1} if order.get("promo_released") else {"uses": 1}
+            await db.promo_codes.update_one({"code": order["promo_code"]}, {"$inc": inc})
+        if order:
+            # A paid order ends "first order" eligibility: close other open first-order checkouts
+            await expire_sessions({"user_id": order["user_id"], "promo_first_order": True, "session_id": {"$ne": session_id}})
         if order and order.get("quote_id"):
             await db.quotes.update_one({"id": order["quote_id"]}, {"$set": {"status": "paid", "order_id": order["id"], "updated_at": now}})
         if order:
@@ -161,7 +232,7 @@ async def payment_status(session_id: str):
                 await _mark_paid(session_id, s.to_dict())
                 record = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
             elif s.status == "expired":
-                await db.payment_transactions.update_one({"session_id": session_id}, {"$set": {"status": "expired", "payment_status": "expired"}})
+                await close_order(session_id)
                 record["status"], record["payment_status"] = "expired", "expired"
         except stripe.error.StripeError:
             pass
@@ -181,9 +252,7 @@ async def stripe_webhook(request: Request):
         if t != "checkout.session.completed" or obj.get("payment_status") == "paid":
             await _mark_paid(obj["id"], obj.to_dict() if hasattr(obj, "to_dict") else dict(obj))
     elif t in ("checkout.session.async_payment_failed", "checkout.session.expired"):
-        state = "failed" if t.endswith("failed") else "expired"
-        await db.payment_transactions.update_one({"session_id": obj["id"]}, {"$set": {"status": state, "payment_status": state}})
-        await db.orders.update_one({"session_id": obj["id"], "payment_status": {"$ne": "paid"}}, {"$set": {"status": state, "payment_status": state}})
+        await close_order(obj["id"], "failed" if t.endswith("failed") else "expired")
     elif t == "charge.refunded":
         pi = obj.get("payment_intent")
         await db.payment_transactions.update_one({"stripe_payment_intent_id": pi}, {"$set": {"status": "refunded", "payment_status": "refunded"}})

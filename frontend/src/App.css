@@ -26,8 +26,8 @@
 }
 .nav-link:hover, .nav-link.active { color: #00f0ff; }
 
+:where(.icon-btn) { display: grid; }
 .icon-btn {
-  display: grid;
   place-items: center;
   height: 40px;
   width: 40px;
@@ -120,5 +120,17 @@
 }
 
 @keyframes fadeIn { from { opacity: 0.3; } to { opacity: 1; } }
-@media (min-width: 1024px) { .icon-btn.lg\:hidden { display: none; } }
-@media (max-width: 639px) { .icon-btn.hidden { display: none; } }
+@media (max-width: 359px) { header .icon-btn { height: 34px; width: 34px; } }
+
+.swatch-sold-out { opacity: 0.45; }
+.swatch-sold-out::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: #ff3366;
+  transform: translateX(-50%) rotate(45deg);
+  border-radius: 2px;
+}

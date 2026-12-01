@@ -5,6 +5,7 @@ import { api, money } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { StatusBadge } from "../components/StatusBadge";
 import { MyQuotes } from "../components/MyQuotes";
+import { OrderProgress } from "../components/OrderProgress";
 
 export default function Account() {
   const { user, logout } = useAuth();
@@ -49,6 +50,8 @@ export default function Account() {
                 </li>
               ))}
             </ul>
+            {o.discount > 0 && <p className="mt-2 font-mono text-xs text-[#00F0FF]">Code {o.promo_code}: −{money(o.discount)}</p>}
+            <OrderProgress order={o} />
           </div>
         ))}
       </div>

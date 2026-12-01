@@ -1,0 +1,42 @@
+{
+  "summary": "Round 3 tested end to end: quote alerts and settings, discount codes, order tracking and wishlist. Backend: 17 new pytest tests in test_round3_features.py all pass, and the 32 regression tests from rounds 1-2 also pass (49/49). Frontend (Playwright, desktop 1920 and mobile 390): guest wishlist, then register, then merge, then persistence on a new device. Cart promo errors (guest sign-in, min spend, invalid) and a successful code, with discount and total shown correctly. A real Stripe sandbox payment with code TESTUI15: Stripe showed the coupon line, the order saved discount 5.85 and total 43.10, promo uses went 0 to 1, and status_history.paid was set. Admin Discounts tab: create, duplicate error toast, active toggle, delete. Admin alert box is prefilled with the owner email. Admin TrackingEditor save does not change status. Status change via the Select works. The customer /account progress bar shows Paid and Printing done with dates, tracking appears, and pending orders are hidden. The wishlist empty state works. All features work. Found 1 mobile header overlap bug and some minor design and code issues.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/checkout + /api/promo/validate", "issue": "max_uses and first_order_only are checked only when the checkout session is created, and uses is incremented only after payment. One user can open several Stripe sessions with a first-order or limited code and pay all of them, so the code can be used more than max_uses times. During testing the user had 3 pending sessions with TESTUI15. Fix: re-check in _mark_paid (accept but log), or reserve uses with a conditional $inc when the session is created."},
+      {"endpoint": "PATCH /api/admin/promos/{id}", "issue": "The body is a raw dict with no Pydantic model. Use a small model {active: bool}."},
+      {"endpoint": "POST /api/checkout (promo)", "issue": "Shipping is based on the pre-discount subtotal: A$85 minus a 10% code still gets free shipping. Make sure this is intended. Also, a fixed code that equals the subtotal with free shipping gives a A$0 total, which Stripe checkout may reject. Not tested."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Header (mobile 390px)", "issue": "The logo wordmark 'SNM3DPRINTING' (span spans x=39-237) overflows its link box (ends at x=190) and renders under the new wishlist heart icon (x=202-242). The text visibly overlaps the heart. There is no horizontal page overflow (scrollWidth 390). Fix: add truncate/overflow-hidden, use a smaller font size below sm, or hide the wordmark on very small screens.", "selector": "[data-testid='logo-link'] > span:nth-child(2)", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin > Discounts", "issues": ["The expiry field uses the native browser date input (mm/dd/yyyy) instead of the shadcn Calendar/Popover date picker", "Switch contrast: the checked (active) state shows a white thumb on a near-black track, which looks less 'on' than the unchecked light-grey track. Active and inactive are hard to tell apart (rows admin-promo-active-*)."]},
+      {"screen": "Cart drawer", "issue_note": "After a code is applied, it is not re-validated when the cart changes. If quantity drops below min spend, the drawer still shows the discount and the error only appears as a toast at checkout (the backend correctly rejects it).", "issues": ["Applied promo is not re-validated on cart change"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_round3_features.py", "/app/test_reports/pytest/round3_results.xml", "/app/test_reports/pytest/regression_results.xml"],
+  "action_items": [
+    "Fix the mobile header: the logo text overlaps the wishlist heart at 390px",
+    "Replace the native date input in PromosAdmin with the shadcn Calendar date picker",
+    "Improve the contrast between the Switch checked and unchecked states (admin promo active toggle)",
+    "Optional: enforce max_uses and first_order_only at payment time or reserve uses, to stop codes being used too often across several open sessions",
+    "Optional: add error handling in WishlistContext.toggle for logged-in API failures (currently an unhandled promise rejection)"
+  ],
+  "critical_code_review_comments": [
+    "promos.py: max_uses/first_order race (see minor backend issue)",
+    "WishlistContext.toggle has no try/catch, so on a network or 401 failure the user gets no feedback and the rejection is unhandled",
+    "CartDrawer: promo state is not cleared when the user logs out or the cart empties",
+    "TrackingEditor initialises its state from props once. This works today because load() returns the same values, but it would go stale if another admin edits the same order."
+  ],
+  "updated_files": ["/app/backend/tests/test_round3_features.py"],
+  "success_rate": {"backend": "100% (49/49)", "frontend": "95% (all flows work; 1 mobile header overlap)"},
+  "test_credentials": "Admin admin@snm3dprinting.com / Admin@3D2026 (from /app/memory/test_credentials.md) works",
+  "seed_data_creation": "Created TEST promo codes (TESTxxxx, TESTUI15, TESTUIMIN, TESTUIFORM), TEST_R3 users (delivered+...@resend.dev), mongo-inserted paid orders, quotes and design files, and one real Stripe sandbox payment of A$43.10 with TESTUI15. All were deleted by id or user_id. Helix vase stock was restored from 24 to 25; all 10 product stocks are 25. settings.notify_email was restored to massimofasulo10@gmail.com. Exactly 1 real quote alert was sent to the owner (14:44:03, 202). The other alert tests used delivered@resend.dev or alerts off.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: export REACT_APP_BACKEND_URL=...; pytest tests/test_round3_features.py -n 0. Its test_single_real_owner_alert sends ONE email to the real owner address. Skip it (-k 'not real_owner') on reruns unless needed. Before running test_round2_features.py, set db.settings notify_email to delivered@resend.dev, because its quote test triggers an owner alert. Restore it afterwards. Stripe checkout fields are in the frame whose URL contains 'habanero': #shippingAddress-nameInput/countryInput(select AU)/addressLine1Input/localityInput/administrativeAreaInput(select NSW)/postalCodeInput, #payment-numberInput/expiryInput/cvcInput. Untick #payment-linkOptInInput by clicking the text 'Save my information for faster checkout'."
+}

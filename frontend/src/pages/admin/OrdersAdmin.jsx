@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api, formatApiError, money } from "../../lib/api";
 import { StatusBadge } from "../../components/StatusBadge";
+import { TrackingEditor } from "./TrackingEditor";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 
 const STATUSES = ["paid", "printing", "shipped", "delivered", "cancelled", "refunded", "pending_payment", "expired", "failed"];
@@ -57,6 +58,8 @@ export const OrdersAdmin = ({ onChange }) => {
             <ul className="mt-3 space-y-1 text-sm text-white/70">
               {o.items.map((i, idx) => <li key={idx}>{i.quantity} × {i.name}{i.color && ` — ${i.color}`}{i.note && <span className="text-[#FFB800]"> — "{i.note}"</span>}</li>)}
             </ul>
+            {o.discount > 0 && <p className="mt-2 font-mono text-xs text-[#00F0FF]">Code {o.promo_code}: −{money(o.discount)}</p>}
+            {["paid", "printing", "shipped", "delivered"].includes(o.status) && <TrackingEditor order={o} onSaved={load} />}
             {o.shipping_address && (
               <p className="mt-3 font-mono text-xs text-white/40">Ship to: {[o.shipping_address.line1, o.shipping_address.line2, o.shipping_address.city, o.shipping_address.state, o.shipping_address.postal_code, o.shipping_address.country].filter(Boolean).join(", ")}</p>
             )}

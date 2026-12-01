@@ -3,6 +3,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, formatApiError, imgUrl, money } from "../../lib/api";
 import { ProductForm } from "./ProductForm";
+import { isSoldOut } from "../../lib/product";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -41,8 +42,10 @@ export const ProductsAdmin = ({ onChange }) => {
           <div key={p.id} className="flex items-center gap-4 border-b border-white/[0.06] bg-[#10131B] p-4 last:border-0" data-testid={`admin-product-row-${p.id}`}>
             <img src={imgUrl(p.images?.[0])} alt="" className="h-14 w-14 rounded-lg object-cover" />
             <div className="min-w-0 flex-1">
-              <p className="truncate font-display font-bold">{p.name}</p>
-              <p className="font-mono text-xs text-white/40">{p.category} · stock {p.stock} · {p.colors?.length || 0} colours</p>
+              <p className="flex items-center gap-2 font-display font-bold"><span className="truncate">{p.name}</span>
+                {isSoldOut(p) && <span className="shrink-0 rounded-full bg-[#FF3366] px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-white" data-testid={`admin-sold-out-${p.id}`}>Sold out</span>}
+              </p>
+              <p className="font-mono text-xs text-white/40">{p.category} · stock {p.stock} · {p.colors?.length || 0} colours{p.colors?.some((c) => c.sold_out) && ` (${p.colors.filter((c) => c.sold_out).length} sold out)`}</p>
             </div>
             <span className="hidden font-mono text-sm sm:block">{money(p.price)}</span>
             <button onClick={() => setEditing(p)} className="icon-btn" data-testid={`admin-edit-product-${p.id}`} aria-label="Edit"><Pencil className="h-4 w-4" /></button>

@@ -143,12 +143,12 @@ def _items_table(order: dict) -> str:
             f'<tr><td style="padding:8px 0;font-weight:bold">Total paid</td><td align="right" style="padding:8px 0;font-weight:bold">A${total:.2f}</td></tr></table>')
 
 
-async def _send_order_email(order_id: str, flag: str, subject: str, title: str, intro: str):
+async def _send_order_email(order_id: str, flag: str, subject: str, title: str, intro):
     order = await db.orders.find_one_and_update({"id": order_id, flag: {"$exists": False}}, {"$set": {flag: "sending"}}, projection={"_id": 0})
     if not order:
         return
     try:
-        html = _wrap(title, f'<p>Hi {escape(order.get("name") or "there")},</p><p>{intro}</p>'
+        html = _wrap(title, f'<p>Hi {escape(order.get("name") or "there")},</p><p>{intro(order) if callable(intro) else intro}</p>'
                             f'<p style="font-size:13px;color:#555">Order #{escape(order_id[:8].upper())}</p>'
                             f'{_items_table(order)}<p>{_account_link(order.get("app_url"))}</p>')
         email_id = await send_email(to=order["email"], subject=subject, html=html)
@@ -167,7 +167,33 @@ async def send_order_confirmation(order_id: str):
 
 async def send_order_shipped(order_id: str):
     await _send_order_email(order_id, "shipped_email_id", f"Your {EMAIL_FROM_NAME} order has shipped",
-                            "Your order is on its way", "Good news - your prints have left the workshop and are on their way to you.")
+                            "Your order is on its way", _shipped_intro)
+
+
+def _shipped_intro(order: dict) -> str:
+    text = "Good news - your prints have left the workshop and are on their way to you."
+    if order.get("tracking_number"):
+        carrier = f'{escape(order["carrier"])} ' if order.get("carrier") else ""
+        text += f'<br><br>Tracking: <strong>{carrier}{escape(order["tracking_number"])}</strong>'
+    return text
+
+
+async def send_quote_alert(quote: dict):
+    settings = await db.settings.find_one({"id": "store"}, {"_id": 0}) or {}
+    to = settings.get("notify_email")
+    if not to:
+        logger.info("Quote alert skipped: no owner notify_email set")
+        return
+    try:
+        files = ", ".join(escape(f["filename"]) for f in quote["files"])
+        html = _wrap("New custom quote request",
+                     f'<p><strong>{escape(quote.get("name") or "")}</strong> ({escape(quote["email"])}) asked for a quote.</p>'
+                     f'<p style="background:#f4f5f8;padding:12px 16px;border-radius:8px">{escape(quote["description"])}</p>'
+                     f'<p>Quantity: {quote["quantity"]}' + (f' · Colour: {escape(quote["color"])}' if quote.get("color") else "") + f'<br>Files: {files}</p>'
+                     + (f'<p><a href="{escape(quote["app_url"])}/admin" style="color:#0891b2;font-weight:bold">Open the admin dashboard</a></p>' if str(quote.get("app_url", "")).startswith("https://") else ""))
+        await send_email(to=to, subject=f"New quote request from {quote.get('name') or quote['email']}", html=html)
+    except Exception as e:
+        logger.error("Quote alert failed for %s: %s", quote.get("id"), e)
 
 
 async def send_quote_ready(quote: dict):
