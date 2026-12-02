@@ -42,6 +42,7 @@ jobs:
         working-directory: frontend
         env:
           PUBLIC_URL: /${{ github.event.repository.name }}
+          REACT_APP_BACKEND_URL: https://snm3dprinting-production.up.railway.app
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
