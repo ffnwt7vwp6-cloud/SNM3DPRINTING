@@ -63,3 +63,9 @@ User: "Social media and business email to bottom (I will send the info later so 
 ## Round 5b (send after Round 5 finishes)
 User: "could u also add smth so in admin I can put a little description about the size of the certain product eg 22x22x12"
 - Admin can enter a size/dimensions text per product (e.g. 22x22x12), shown on the product page. Unit: mm (owner's choice).
+
+## Round 6 details (build now)
+- Footer business email: snm3dprintingab@gmail.com
+- Instagram: https://www.instagram.com/snm_3dprinting (user gave https://www.instagram.com/snm_3dprinting?jplx=Z21vZHV4ZmFmb2c4&utm_source=qr - tracking params can be dropped)
+- TikTok: user gave https://www.tiktok.com/sm3d75?_r=1&_t=ZS-9BsXE6C6ltt - TikTok profile links normally use @, likely https://www.tiktok.com/@sm3d75; check which one opens the profile.
+- No Facebook or other socials for now.

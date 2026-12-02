@@ -127,6 +127,18 @@ See /app/memory/product/requirements.md. It describes a modern, sleek e-commerce
 - **Product page:** shows a Size pill with a ruler icon, formatted like "22 × 22 × 12 mm" (formatSize in lib/product.js; "mm" is added if missing).
 - **Products:** none of the seeded products has a size set; the owner adds sizes.
 
+## Implemented: Round 6 (2026-12-02): footer contact and socials
+- **Footer contact block** (Footer.jsx, under the brand blurb on every page):
+  - Business email snm3dprintingab@gmail.com as a mailto link.
+  - Instagram (@snm_3dprinting, https://www.instagram.com/snm_3dprinting, tracking params dropped) and TikTok (@sm3d75) as pill buttons that open in a new tab with rel=noopener.
+  - No Facebook or other socials.
+- **TikTok link checked:**
+  - https://www.tiktok.com/@sm3d75 opens the profile (uniqueId "sm3d75").
+  - https://www.tiktok.com/sm3d75 (no @) redirects to TikTok's 404, so the @ version is used.
+- **Instagram:** could not be verified from the server (Instagram returns a 429 rate limit / login redirect to bots). The link uses the handle the owner gave.
+- **Layout fix:** the footer wordmark overlapped the "SHOP" heading at 768px; it now uses md:text-xl lg:text-3xl.
+- **Checked** at 320, 390, 640, 768, 900, 1024, 1280 and 1920px: no overlap, no horizontal scroll, all links correct.
+
 ## Backlog
 - **P1:**
   - Email order confirmations (Resend). Done in Round 2.
