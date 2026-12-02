@@ -1,3 +1,5 @@
 {
-  "env_image_name": "mono_fullstack_base_image_cloud_arm:release-25112026-1"
+  "env_image_name": "mono_fullstack_base_image_cloud_arm:release-25112026-1",
+  "job_id": "b223f6d0-8aba-4302-990e-d5d9c5cf593c",
+  "created_at": "2026-12-02T01:33:30.471795+00:00Z"
 }
