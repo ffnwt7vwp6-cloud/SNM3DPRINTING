@@ -263,7 +263,7 @@ app.include_router(wishlist_router)
 app.include_router(shipping_router)
 
 app.add_middleware(
-    CORSMiddleware, allow_credentials=True, allow_origin_regex=".*", allow_methods=["*"], allow_headers=["*"],
+    CORSMiddleware, allow_credentials=True, allow_origins=["https://ffnwt7vwp6-cloud.github.io"], allow_methods=["*"], allow_headers=["*"],
 )
 
 
