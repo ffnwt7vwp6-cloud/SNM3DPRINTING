@@ -94,7 +94,7 @@ async def send_email(*, to: str, subject: str, html: str) -> str | None:
     if not EMAIL_KEY:
         return None
   
-  _assert_safe_email(subject, html)
+    _assert_safe_email(subject, html)
     payload = {"to": [to], "subject": subject, "html": html, "from_name": EMAIL_FROM_NAME}
     if EMAIL_REPLY_TO:
         payload["contact_email"] = EMAIL_REPLY_TO
